@@ -23,6 +23,10 @@ public class MedtrumPumpManager: DeviceManager {
     private let logDeviceIdentifierLock = NSLock()
     private var logDeviceIdentifierStorage = ""
 
+    // Claimed before the bolus is sent: bolusDose is only set once the patch has accepted it
+    private let bolusEnactLock = NSLock()
+    private var isEnactingBolus = false
+
     /// for host-app logging
     var logDeviceIdentifier: String {
         logDeviceIdentifierLock.withLock { logDeviceIdentifierStorage }
@@ -364,10 +368,22 @@ public extension MedtrumPumpManager {
         activationType: LoopKit.BolusActivationType,
         completion: @escaping (LoopKit.PumpManagerError?) -> Void
     ) {
-        guard state.bolusState == .noBolus else {
+        let claimed = bolusEnactLock.withLock {
+            guard !isEnactingBolus, state.bolusState == .noBolus else {
+                return false
+            }
+            isEnactingBolus = true
+            return true
+        }
+        guard claimed else {
             log.error("Pump is in bolus state...")
             completion(.deviceState(MedtrumConnectError.isBolussing))
             return
+        }
+
+        let completion: (LoopKit.PumpManagerError?) -> Void = { error in
+            self.bolusEnactLock.withLock { self.isEnactingBolus = false }
+            completion(error)
         }
 
         guard state.basalState != .suspended else {
@@ -389,8 +405,6 @@ public extension MedtrumPumpManager {
         ensureConnectedAndActive { error in
             if let error = error {
                 self.log.error("Failed to connect: \(error.localizedDescription)")
-                self.resetBolusState()
-
                 completion(.communication(error))
                 return
             }
@@ -398,8 +412,6 @@ public extension MedtrumPumpManager {
             let writeResult = self.bluetooth.write(SetBolusPacket(bolusAmount: enactUnits))
             if case let .failure(error) = writeResult {
                 self.log.error("Failed to write: \(error.localizedDescription)")
-                self.resetBolusState()
-
                 completion(.communication(error))
                 return
             }
@@ -419,12 +431,6 @@ public extension MedtrumPumpManager {
 
             completion(nil)
         }
-    }
-
-    private func resetBolusState() {
-        state.bolusDose = nil
-        state.cancelingBolusSince = nil
-        notifyStateDidChange()
     }
 
     func cancelBolus(completion: @escaping (LoopKit.PumpManagerResult<LoopKit.DoseEntry?>) -> Void) {
