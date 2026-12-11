@@ -324,9 +324,10 @@ public extension MedtrumPumpManager {
     /// from it.
     private func startPatchSession(patchId: Data, at start: Date, activatedAt: Date, isDelivering: Bool, deliveringSince: Date? = nil) {
         if state.expiryMode == .default {
-            // Issued now, due a set time after the activation
+            // Issued now, due a set time after the activation. Retracted first: a host keeps a reminder still pending -
+            // the previous patch's - and drops this one (`retractExpiryAlert`).
             let delay = max(0, state.notificationAfterActivation - start.timeIntervalSince(activatedAt))
-            emitAlert(alertType: .patchExpiredNotification(after: delay))
+            emitAlert(alertType: .patchExpiredNotification(after: delay), retractingFirst: true)
         }
 
         // From the finals until they are handed over - see `doseReportLock`

@@ -206,15 +206,13 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
     /// The old patch's expiry reminder is retracted as its session ends, before the next patch issues its own: a host
     /// keeps a pending delayed alert issued again under the same identifier
     func testDeactivationRetractsTheExpiryReminderBeforeTheNextPatchIssuesItsOwn() {
+        let id = Self.expiryReminderIdentifier
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         XCTAssertEqual(deactivate(), true)
         XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
 
         XCTAssertEqual(activate(), true)
-        XCTAssertEqual(
-            expiryReminderActions,
-            [.retracted(Self.expiryReminderIdentifier), .issued(Self.expiryReminderIdentifier)]
-        )
+        XCTAssertEqual(expiryReminderActions, [.retracted(id), .retracted(id), .issued(id)], "retracted again as it is issued")
     }
 
     /// The same for a forced deactivation
@@ -231,6 +229,34 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         pumpManager.handleBaseReset(deliveryStoppedAt: Date.now)
         settle()
         XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
+    }
+
+    /// A patch activated over a session never ended - the previous patch fell off, or was swapped outside the app: its
+    /// reminder, pending still, is retracted just before the new patch's is issued
+    func testActivationOverASessionThatNeverEndedReplacesTheExpiryReminder() {
+        let state = MedtrumPumpState(nil)
+        state.isOnboarded = true
+        state.pumpState = .primed
+        state.basalSchedule = BasalSchedule(entries: [RepeatingScheduleValue(startTime: 0, value: Self.scheduledRate)])
+        makeManager(state)
+        let id = Self.expiryReminderIdentifier
+        XCTAssertEqual(activate(), true)
+        XCTAssertEqual(expiryReminderActions, [.retracted(id), .issued(id)])
+
+        pumpManager.state.pumpState = .primed
+        XCTAssertEqual(activate(), true)
+        XCTAssertEqual(expiryReminderActions, [.retracted(id), .issued(id), .retracted(id), .issued(id)])
+    }
+
+    /// A session ended with its reminder still pending - ended with nothing retracted: the next patch's activation
+    /// retracts it just before issuing its own
+    func testActivationAfterASessionEndedWithItsReminderPendingReplacesTheExpiryReminder() {
+        makeManager(endedSessionState())
+        let id = Self.expiryReminderIdentifier
+        XCTAssertEqual(expiryReminderActions, [])
+
+        XCTAssertEqual(activate(), true)
+        XCTAssertEqual(expiryReminderActions, [.retracted(id), .issued(id)])
     }
 
     private static let expiryReminderIdentifier = MedtrumAlert.patchExpiredNotification(after: 0).alert.identifier
