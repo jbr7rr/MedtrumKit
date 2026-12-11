@@ -4445,7 +4445,14 @@
       }
     },
     "After the patch is deactivated, retract the needle with the needle-eject tool." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "贴泵失效后，请使用针头弹出器将针头拔出。"
+          }
+        }
+      }
     },
     "Age:" : {
       "comment" : "Text shown while patch is active",
@@ -5909,7 +5916,14 @@
       }
     },
     "Alert: Pump base restarted" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警报：泵基座已重启"
+          }
+        }
+      }
     },
     "Alert: Reservoir empty" : {
       "comment" : "alert reservoir empty",
@@ -6080,7 +6094,14 @@
 
     },
     "APPLY PATCH" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "激活贴泵"
+          }
+        }
+      }
     },
     "Are you sure you want to stop using Medtrum TouchCare Nano 200u/300u?" : {
       "comment" : "Message for PumpManager deletion action sheet",
@@ -6407,13 +6428,34 @@
       }
     },
     "At least 70 U is required to activate the patch." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "激活贴泵至少需要70U。"
+          }
+        }
+      }
     },
     "Attach and Activate the Patch" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装并激活贴泵"
+          }
+        }
+      }
     },
     "Attach the patch to your skin." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将贴泵贴在皮肤上。"
+          }
+        }
+      }
     },
     "Attach the pump to the body." : {
       "comment" : "Label for inserting needle step 2",
@@ -9377,7 +9419,14 @@
       }
     },
     "Choose a site on your abdomen, hips, lower back, upper arms or thighs. Wash your hands, clean the site with an alcohol wipe and let it dry completely." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在腹部、臀部、下背部、上臂或大腿上选定一个部位。洗净双手，用酒精湿巾擦拭该部位，并待其完全干燥。"
+          }
+        }
+      }
     },
     "Clear alert" : {
       "localizations" : {
@@ -9867,10 +9916,24 @@
       }
     },
     "CONNECT PUMP BASE" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接泵底座"
+          }
+        }
+      }
     },
     "Connect your pump base to a new patch and fill the patch with insulin. Then press the needle button and start priming." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将主控泵对接至新贴泵，向贴泵内充入胰岛素。随后按下出针按钮，开始充盈。"
+          }
+        }
+      }
     },
     "Connect your pump base to the patch." : {
       "comment" : "Label for prime step 2.1",
@@ -11824,7 +11887,14 @@
       }
     },
     "Decide on the amount of insulin together with your healthcare provider." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "胰岛素用量请和你的医护人员共同确定。"
+          }
+        }
+      }
     },
     "Delete pump" : {
       "comment" : "Button text to confirm PumpManager deletion",
@@ -12316,7 +12386,14 @@
       }
     },
     "Discard the used patch according to your local regulations. Keep the pump base: it is reusable." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请按照当地规定丢弃已使用的贴泵。主控泵可重复使用，请妥善保留。"
+          }
+        }
+      }
     },
     "Disconnect" : {
       "comment" : "disconnect from patch",
@@ -12805,10 +12882,24 @@
       }
     },
     "Do not attach the patch to your body yet." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时不要将贴泵贴到身上。"
+          }
+        }
+      }
     },
     "Do not inject air into the fill port. It may cause unintended or interrupted insulin delivery." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不要向注液口注入空气，这可能导致胰岛素意外输注或输注中断。"
+          }
+        }
+      }
     },
     "Don't bolus again to make up for it. Keep the phone near the patch: its record is usually read within minutes." : {
       "comment" : "uncertain delivery advice for a bolus"
@@ -14599,10 +14690,24 @@
       }
     },
     "Fill and Prime the Patch" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "灌装与充盈贴泵"
+          }
+        }
+      }
     },
     "FILL PATCH" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "灌装贴泵"
+          }
+        }
+      }
     },
     "Fill the patch with insulin. NOTE: A minimum of 70U is required for activation." : {
       "comment" : "Label for prime step 2.4",
@@ -14929,7 +15034,14 @@
       }
     },
     "Fill the syringe with insulin." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将胰岛素吸入注射器中。"
+          }
+        }
+      }
     },
     "Filled" : {
       "comment" : "Patch state for filled",
@@ -15107,7 +15219,14 @@
 
     },
     "Fold down and break the tab of the patch, then push the pump base up from the bottom to remove it." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将贴泵的卡扣向下折叠并掰断，然后从底部向上推泵座将其取下。"
+          }
+        }
+      }
     },
     "Force remove" : {
       "comment" : "Force remove",
@@ -15275,7 +15394,14 @@
       "comment" : "patch records: the row opening the current patch's full record history"
     },
     "Gently remove the entire patch from your body." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻轻将整个贴泵从身上取下。"
+          }
+        }
+      }
     },
     "Go back to priming" : {
       "comment" : "label for go to prime patch",
@@ -16256,13 +16382,34 @@
       }
     },
     "How to Attach the Patch" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "贴泵粘贴方法"
+          }
+        }
+      }
     },
     "How to Fill and Prime the Patch" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "贴泵灌装与充盈操作指南"
+          }
+        }
+      }
     },
     "How to Remove the Patch" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如何移除贴泵"
+          }
+        }
+      }
     },
     "Idle" : {
       "comment" : "Patch state for idle",
@@ -16596,16 +16743,44 @@
       }
     },
     "INSERT NEEDLE" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "插入针头"
+          }
+        }
+      }
     },
     "Insert the needle straight into the fill port again and slowly fill the patch with insulin." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将针头再次笔直地插入注液口，然后缓慢地将胰岛素注入贴泵中。"
+          }
+        }
+      }
     },
     "Insert the needle straight into the fill port. Gently pull the plunger back to draw one to two air bubbles into the syringe." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将针头笔直插入注液口。轻轻向后拉动活塞，使注射器内吸入一至两个气泡。"
+          }
+        }
+      }
     },
     "Insert the pump base straight down into a new patch and push it all the way until it clicks into place." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将泵座垂直插入新的贴泵中，并将其完全推入，直到听到“咔嗒”一声卡入到位。"
+          }
+        }
+      }
     },
     "Insulin\nSuspended" : {
       "comment" : "Text shown in insulin delivery space when insulin suspended",
@@ -20352,7 +20527,20 @@
       "comment" : "patch history: footer of the records"
     },
     "Next" : {
-
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivant"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个"
+          }
+        }
+      }
     },
     "No active patch" : {
       "comment" : "Text shown when no patch active",
@@ -21997,7 +22185,14 @@
       "comment" : "patch history: the fill stopped for a bolus"
     },
     "Note" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "注"
+          }
+        }
+      }
     },
     "Nothing more to read" : {
       "comment" : "patch history: the fill read every missing record"
@@ -22653,10 +22848,24 @@
       }
     },
     "On the abdomen, back or buttocks, apply the patch horizontally. On the upper arm or thigh, apply it vertically." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在腹部、背部或臀部，请将贴泵水平贴上。在上臂或大腿上，请垂直贴上。"
+          }
+        }
+      }
     },
     "Once the patch is off your skin, do not press the needle button again. Doing so will result in injury." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "贴泵从皮肤上取下后，请勿再次按下针头按钮。否则可能会导致受伤。"
+          }
+        }
+      }
     },
     "Open Settings" : {
 
@@ -23791,7 +24000,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "补丁错误：%@"
+            "value" : "储药贴错误：%@"
           }
         }
       }
@@ -24116,7 +24325,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "补丁已填满，准备就绪"
+            "value" : "储药贴已填满，准备就绪"
           }
         }
       }
@@ -24276,7 +24485,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "补丁尚未填满"
+            "value" : "储药贴尚未填满"
           }
         }
       }
@@ -26395,10 +26604,24 @@
       }
     },
     "Peel off the adhesive liners." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撕下背胶衬纸。"
+          }
+        }
+      }
     },
     "Pick a site with enough fat, at least 2.5 cm (1 inch) from the last one and away from your navel." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择一个脂肪较多的部位，距离上次穿刺处至少2.5厘米（1英寸），且远离肚脐。"
+          }
+        }
+      }
     },
     "Place the syringe in the patch and pull out 1 to 2 dashes of air." : {
       "comment" : "Label for prime step 2.3",
@@ -26563,10 +26786,24 @@
       }
     },
     "PREPARE SITE" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "准备输注部位"
+          }
+        }
+      }
     },
     "PREPARE SYRINGE" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "准备注射器"
+          }
+        }
+      }
     },
     "Press the needle button and start the priming process." : {
       "comment" : "Label for pressing needle button step 2.5",
@@ -26893,7 +27130,14 @@
       }
     },
     "Press the needle button with one quick motion to insert the needle, then tap \"Activate Patch\"." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快速按下针头按钮一次以插入针头，然后点击“激活贴泵”。"
+          }
+        }
+      }
     },
     "Previous Patch Details" : {
       "comment" : "label for previous patch details",
@@ -27058,7 +27302,14 @@
       }
     },
     "PRIME PATCH" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "贴泵充盈"
+          }
+        }
+      }
     },
     "Primed" : {
       "comment" : "Patch state for primed",
@@ -27545,10 +27796,24 @@
       }
     },
     "Priming is complete. Remove the safety lock, attach the patch to your body and press the needle button to insert the needle. Then activate the patch." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预充过程已完成。取下安全锁，将贴泵贴在身上，按下针头按钮以插入针头。然后激活贴泵。"
+          }
+        }
+      }
     },
     "Priming takes about 3 minutes. Keep your phone within about 30 cm (1 ft) of the pump." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充盈大约需要 3 分钟。手机请保持在距离泵约 30 厘米（1 英尺）范围内。"
+          }
+        }
+      }
     },
     "Priming..." : {
       "localizations" : {
@@ -28359,7 +28624,14 @@
       }
     },
     "Push air into the insulin vial." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向胰岛素药瓶内推入空气。"
+          }
+        }
+      }
     },
     "Rate" : {
       "localizations" : {
@@ -28861,10 +29133,24 @@
       "comment" : "patch history: header of the records"
     },
     "REMOVE AIR" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "排气"
+          }
+        }
+      }
     },
     "REMOVE PATCH" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除贴泵"
+          }
+        }
+      }
     },
     "Remove Pump" : {
       "comment" : "Title for PumpManager deletion action sheet.",
@@ -29029,7 +29315,14 @@
       }
     },
     "Remove the needle from the fill port. Hold the syringe upright, tap it to move the air bubbles to the top, and push the plunger until a drop of insulin appears at the tip." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将针头从注液口拔出。将注射器竖直握持，轻轻敲击使其气泡浮至顶部，然后推入活塞，直到针尖处出现一滴胰岛素。"
+          }
+        }
+      }
     },
     "Remove the safety cover from the patch." : {
       "comment" : "Label for inserting needle step 1",
@@ -30661,7 +30954,14 @@
       }
     },
     "Run your finger around the entire edge of the adhesive pad and press the patch in place for 5 to 10 seconds." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用手指沿着胶垫的整个边缘轻轻按压，并将贴片按压在指定位置5至10秒。"
+          }
+        }
+      }
     },
     "Save" : {
       "comment" : "save",
@@ -32296,7 +32596,14 @@
       }
     },
     "Slide the safety lock off horizontally." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将安全锁水平滑动至解锁位置。"
+          }
+        }
+      }
     },
     "Start priming" : {
       "comment" : "label for prime start action",
@@ -32623,7 +32930,20 @@
       }
     },
     "Step %1$d of %2$d" : {
-
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Étape %1$d sur %2$d"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %1$d 步，共 %2$d 步"
+          }
+        }
+      }
     },
     "Stop" : {
       "comment" : "patch history: button stopping the read of the missing records"
@@ -34799,7 +35119,14 @@
       "comment" : "uncertain delivery status: never ran"
     },
     "The pump beeps 4 times. Check that the serial number on the pump base matches the one in the pump base settings." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主控泵发出 4 声蜂鸣。请核对主控泵上的序列号，与主控泵设置页面内的序列号保持一致。"
+          }
+        }
+      }
     },
     "The pump is busy — try again in a moment" : {
       "comment" : "patch history: the fill gave way to another command"
@@ -35783,7 +36110,14 @@
       "comment" : "title for the uncertain delivery notice"
     },
     "Use a medical adhesive remover or baby oil if necessary." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "必要时可使用医用除胶剂或婴儿油。"
+          }
+        }
+      }
     },
     "Use at your own risk!" : {
       "comment" : "warning title",
@@ -36596,10 +36930,24 @@
       }
     },
     "Wait at least 5 seconds before connecting the pump base to a new patch." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将主控泵对接至新贴泵前，至少等待 5 秒。"
+          }
+        }
+      }
     },
     "Warning" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        }
+      }
     },
     "Welcome" : {
       "comment" : "welcome header",
@@ -36930,7 +37278,14 @@
       }
     },
     "With the safety lock still on, press the needle button, then tap \"Start priming\"." : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安全锁保持开启状态下，按下出针按钮，再点击 “开始充盈”。"
+          }
+        }
+      }
     },
     "Yes, Disable heartbeat mode" : {
       "comment" : "Button text to disable heartbeat mode",
@@ -38877,7 +39232,14 @@
       }
     },
     "Your pump base has restarted unexpectedly and is no longer delivering insulin!" : {
-
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的胰岛素泵主机意外重启，目前已停止输送胰岛素！"
+          }
+        }
+      }
     }
   },
   "version" : "1.1"

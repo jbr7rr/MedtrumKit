@@ -203,6 +203,44 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reports(of: .suspend).count, 1)
     }
 
+    /// The old patch's expiry reminder is retracted as its session ends, before the next patch issues its own: a host
+    /// keeps a pending delayed alert issued again under the same identifier
+    func testDeactivationRetractsTheExpiryReminderBeforeTheNextPatchIssuesItsOwn() {
+        makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
+        XCTAssertEqual(deactivate(), true)
+        XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
+
+        XCTAssertEqual(activate(), true)
+        XCTAssertEqual(
+            expiryReminderActions,
+            [.retracted(Self.expiryReminderIdentifier), .issued(Self.expiryReminderIdentifier)]
+        )
+    }
+
+    /// The same for a forced deactivation
+    func testForcedDeactivationRetractsTheExpiryReminder() {
+        makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
+        pumpManager.forceDeactivatePatch()
+        settle()
+        XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
+    }
+
+    /// The same for a base reset
+    func testBaseResetRetractsTheExpiryReminder() {
+        makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
+        pumpManager.handleBaseReset(deliveryStoppedAt: Date.now)
+        settle()
+        XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
+    }
+
+    private static let expiryReminderIdentifier = MedtrumAlert.patchExpiredNotification(after: 0).alert.identifier
+
+    private var expiryReminderActions: [FakePumpManagerDelegate.AlertAction] {
+        delegate.alertActions.filter {
+            $0 == .issued(Self.expiryReminderIdentifier) || $0 == .retracted(Self.expiryReminderIdentifier)
+        }
+    }
+
     // MARK: The new patch's session
 
     /// The resume comes after the suspend it ends, in a later second - iAPS stores both to the second, and pairs a resume
