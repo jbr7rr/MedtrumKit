@@ -351,6 +351,9 @@ public extension MedtrumPumpManager {
         }
     }
 
+    /// The latest boluses final from our estimate kept for their record: a patch session's worth, and some
+    private static let bolusesFinalWithoutRecordKept = 50
+
     /// Fixes the final report of `dose` - once: nil if it has one already - and keeps it in `awaitingRecord`, to go out
     /// with every batch until the host confirms storing it. Only under `doseReportLock`; the caller hands the final
     /// over before letting go of it. `deliveredUnits`: the record's amount, or nil for our own estimate. `outcome`: how,

@@ -625,9 +625,7 @@ public extension MedtrumPumpManager {
         return taken
     }
 
-    /// The latest boluses final from our estimate kept for their record, and the unmatched bolus records looked at: a
-    /// patch session's worth, and some
-    internal static let bolusesFinalWithoutRecordKept = 50
+    /// The unmatched bolus records looked at, and those possibly ours, kept: a patch session's worth, and some
     private static let unmatchedBolusRecordsKept = 50
 
     /// Record `response`, of another kind than a bolus's, came back at the number the answer to a bolus of ours named:

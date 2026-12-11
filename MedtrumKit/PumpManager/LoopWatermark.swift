@@ -25,7 +25,7 @@ import LoopKit
 ///
 /// The doses Loop checks against `endDate <= now` are all past here. Used by `MedtrumPumpManager` (what it handed over,
 /// taken as stored) and by the tests' Loop-ordering checker (what the host stored): one definition.
-public struct LoopWatermark {
+struct LoopWatermark {
     /// A basal-kind dose as Loop's reconciliation sees it
     struct Interval: Equatable {
         let type: DoseType
@@ -35,7 +35,7 @@ public struct LoopWatermark {
     }
 
     /// Nil: nothing stored yet - see above
-    public private(set) var date: Date?
+    private(set) var date: Date?
 
     /// The basal-kind pump events the host holds, by identity - recent ones only
     private var held: [Data: Interval] = [:]
@@ -44,22 +44,22 @@ public struct LoopWatermark {
     /// default): kept for trimming the ones after them
     private static let retention: TimeInterval = 6 * 60 * 60
 
-    public init(date: Date? = nil) {
+    init(date: Date? = nil) {
         self.date = date
     }
 
-    /// The host stored `events`. Returns the basal-kind doses new to it in them - of positive duration - that start before
-    /// the watermark as it was: never stored by Loop.
     /// The mutable basal-kind doses the host holds that start before the watermark: Loop no longer fetches them - the next
-    /// sync resolves them away (`resolveMutable`), the running temp basal among them
-    public var mutableBehind: [Date] {
+    /// sync resolves them away (`resolveMutable`), the running temp basal among them. Read by the tests' Loop model.
+    var mutableBehind: [Date] {
         guard let date else {
             return []
         }
         return held.values.filter { $0.isMutable && $0.start < date }.map(\.start).sorted()
     }
 
-    @discardableResult public mutating func store(_ events: [NewPumpEvent], replacePendingEvents: Bool) -> [DoseEntry] {
+    /// The host stored `events`. Returns the basal-kind doses new to it in them - of positive duration - that start before
+    /// the watermark as it was: never stored by Loop.
+    @discardableResult mutating func store(_ events: [NewPumpEvent], replacePendingEvents: Bool) -> [DoseEntry] {
         let before = date
 
         if replacePendingEvents {
