@@ -1004,6 +1004,7 @@ public extension MedtrumPumpManager {
             (state.pumpState.isTerminated || state.pumpState.isSetup || (statusIsCurrent && !state.pumpState.isDelivering))
         let events = hasStopped ? finalizeInterruptedBolus() : stoppedDelivery(at: stoppedAt)
 
+        retractExpiryAlert()
         state.patchId = Data()
         state.pumpState = .none
         state.backupSessionToken = state.sessionToken
@@ -1113,6 +1114,15 @@ public extension MedtrumPumpManager {
             }
 
             self.oldState = MedtrumPumpState(rawValue: self.state.rawValue)
+        }
+    }
+
+    // Loop keeps a pending delayed alert when one with the same identifier is issued again,
+    // so the old patch's reminder must go before the next patch schedules its own.
+    private func retractExpiryAlert() {
+        let identifier = MedtrumAlert.patchExpiredNotification(after: 0).alert.identifier
+        pumpDelegate.notify { delegate in
+            delegate?.retractAlert(identifier: identifier)
         }
     }
 
