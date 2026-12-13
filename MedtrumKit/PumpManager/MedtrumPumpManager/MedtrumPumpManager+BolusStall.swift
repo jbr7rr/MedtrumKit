@@ -248,7 +248,7 @@ extension MedtrumPumpManager {
 
     private func retractBolusStallAlert() {
         pumpDelegate.notify { delegate in
-            delegate?.retractAlert(identifier: MedtrumAlert.bolusStalledIdentifier)
+            await delegate?.retractAlert(identifier: MedtrumAlert.bolusStalledIdentifier)
         }
     }
 
@@ -257,7 +257,7 @@ extension MedtrumPumpManager {
     /// is retracted first, in the same delegate block, the new one issued right after. Trio drops the same identifier
     /// issued again within 5 min unless it was retracted first. Told by the notes - a stalled bolus other than `dose`
     /// not delivered slowly - and retracted again if it was already: harmless. Under `doseReportLock`: an end of the
-    /// bolus that retracts its warning (`endBolusStallWatch`) reaches the delegate queue after it, not before.
+    /// bolus that retracts its warning (`endBolusStallWatch`) reaches the delegate after it, not before.
     private func emitStallWarning(_ warning: MedtrumAlert, of dose: UnfinalizedDose) {
         let key = UncertainDelivery.DoseKey(dose)
         let replacing = state.uncertainDeliveries.contains {

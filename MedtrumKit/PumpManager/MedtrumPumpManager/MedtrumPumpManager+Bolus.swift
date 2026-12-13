@@ -23,6 +23,7 @@ public extension MedtrumPumpManager {
     }
 
     func enactBolus(
+        doseId: UUID,
         units: Double,
         activationType: LoopKit.BolusActivationType,
         completion: @escaping (LoopKit.PumpManagerError?) -> Void
@@ -111,7 +112,8 @@ public extension MedtrumPumpManager {
                     sentAt: sentAt,
                     sequenceAtSend: sequenceAtSend,
                     sequencePatchId: sequencePatchId,
-                    automatic: activationType.isAutomatic
+                    automatic: activationType.isAutomatic,
+                    doseId: doseId
                 )
                 self.pendingDoseHandedOut = false
             }
@@ -202,6 +204,7 @@ public extension MedtrumPumpManager {
             // delivering or its deadline passes, and never sent again. Dated from when it went out, as one taken over
             // after a kill is (`takeOverPendingBolus`): one identity, whichever run reports it.
             let doseEntry = UnfinalizedDose(
+                doseId: doseId,
                 units: units,
                 duration: duration,
                 activationType: activationType,
@@ -362,7 +365,7 @@ public extension MedtrumPumpManager {
             warnOfUncertainBolus(dose)
         } else {
             pumpDelegate.notify { delegate in
-                delegate?.pumpManager(self, didError: .uncertainDelivery)
+                await delegate?.pumpManager(self, didError: .uncertainDelivery)
             }
         }
         emitAlert(alertType: .bolusCountedAsDeliveredAtSessionEnd(units: dose.value, sentAt: dose.sentAt ?? dose.startDate))

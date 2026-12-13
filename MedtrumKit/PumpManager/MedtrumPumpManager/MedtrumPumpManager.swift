@@ -4,8 +4,16 @@ import LoopKit
 import UIKit
 
 public class MedtrumPumpManager: DeviceManager {
-    public static let pluginIdentifier = "Medtrum"
+    public let pluginIdentifier = "Medtrum"
     public let localizedTitle: String = "Medtrum Nano"
+
+    public var inSignalLoss: Bool {
+        Date.now.timeIntervalSince(state.lastSync) > .minutes(12)
+    }
+
+    public var isInoperable: Bool {
+        state.basalDeliveryState == .pumpInoperable
+    }
 
     public let managerIdentifier: String = "Medtrum"
 
@@ -16,7 +24,7 @@ public class MedtrumPumpManager: DeviceManager {
     let bolusProgressReporters = Locked(WeakSet<MedtrumDoseProgressReporter>())
 
     /// Orders what the host is told about the doses. Held while a dose is registered or ended and reported, while a
-    /// batch is put together and handed to the delegate queue (`emitPumpEvents`), from the moment a dose is finalized
+    /// batch is put together and handed to the delegate calls (`emitPumpEvents`), from the moment a dose is finalized
     /// until its final has been handed over, and while a confirmation takes finals off `awaitingRecord`. So no batch
     /// carries a dose as mutable after its final, nor leaves out one still running or waiting.
     ///
@@ -130,7 +138,7 @@ public class MedtrumPumpManager: DeviceManager {
     /// One operation on the patch at a time. A command holds it from its first write until it settled what it changed:
     /// a temp basal it ended reported final, its records read. A record read holds it for that one record, and never
     /// waits for it. Taken only on the threads commands and reads block on - never on the queue answers and statuses
-    /// arrive on, nor on the delegate queue. Recursive: the stop command reads the last records under it.
+    /// arrive on, nor in a delegate call. Recursive: the stop command reads the last records under it.
     let commandLock = NSRecursiveLock()
 
     /// The clock the record fallbacks and a bolus's deadline go by - and the settled uncertain deliveries' day
@@ -164,7 +172,7 @@ public class MedtrumPumpManager: DeviceManager {
     let recordHistory: PatchRecordHistory?
     /// Saved in one step with what changes the doses together: a dose that took over from another, and what is held
     /// back with the one it ended (`MedtrumPumpState.heldBasalDoses`), are never saved half-way. Nothing holds
-    /// `doseReportLock` across a write on the link, or waits under it for the delegate queue or the main queue.
+    /// `doseReportLock` across a write on the link, or waits under it for the delegate calls or the main queue.
     ///
     /// The host's read, which it saves: a bolus or a temp basal pending in what it reads is on its way to its disk -
     /// noted for the command waiting to write it (`handOverPendingDose`). The manager's own reads take `state.rawValue`.
@@ -300,15 +308,6 @@ public class MedtrumPumpManager: DeviceManager {
         MedtrumPumpManager.onboardingSupportedBolusVolumes
     }
 
-    public var delegateQueue: DispatchQueue! {
-        get {
-            pumpDelegate.queue
-        }
-        set {
-            pumpDelegate.queue = newValue
-        }
-    }
-
     /// Floored onto the patch's steps - a value between two is sent as the lower one - and capped at the highest. We do
     /// support rounding down to 0.00u. A value a hair below a step - floating point noise, `0.7 - 0.05` - keeps it.
     public func roundToSupportedBolusVolume(units: Double) -> Double {
@@ -354,8 +353,8 @@ public class MedtrumPumpManager: DeviceManager {
         state.debugDescription
     }
 
-    public func acknowledgeAlert(alertIdentifier _: LoopKit.Alert.AlertIdentifier, completion: @escaping ((any Error)?) -> Void) {
-        completion(nil)
+    public func acknowledgeAlert(alertIdentifier _: LoopKit.Alert.AlertIdentifier) async throws {
+        // No alerts to acknowledge for Medtrum
     }
 
     public func getSoundBaseURL() -> URL? {
@@ -412,7 +411,7 @@ public class MedtrumPumpManager: DeviceManager {
                 return
             }
 
-            delegate.pumpManagerBLEHeartbeatDidFire(self)
+            await delegate.pumpManagerBLEHeartbeatDidFire(self)
         }
     }
 
@@ -473,7 +472,8 @@ public extension MedtrumPumpManager {
             basalDeliveryState: state.basalDeliveryState,
             bolusState: state.bolusDeliveryState,
             insulinType: state.insulinType,
-            deliveryIsUncertain: state.deliveryIsUncertain
+            deliveryIsUncertain: state.deliveryIsUncertain,
+            reservoirLevel: state.patchId.isEmpty ? nil : .measured(units: state.pumpState == .reservoirEmpty ? 0 : state.reservoir)
         )
     }
 
