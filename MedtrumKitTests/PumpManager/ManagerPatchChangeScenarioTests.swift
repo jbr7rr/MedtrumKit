@@ -378,6 +378,7 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
     func testActivationAfterASessionThatNeverEndedWarnsOfTheBolusInFlight() {
         let state = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50)
         let bolus = UnfinalizedDose(
+            doseId: nil,
             units: 2,
             duration: 80,
             activationType: .manualNoRecommendation,

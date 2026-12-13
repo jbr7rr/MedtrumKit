@@ -331,7 +331,7 @@ extension ManagerTempBasalScenarioTests {
         let queueFree = DispatchSemaphore(value: 0)
         pumpManager.tempBasalEndQueue.async { queueFree.wait() }
         link.deliverFullStatus(notification: scheduledBasalRunning(), duringReconnect: true)
-        delegate.queue.sync {}
+        drainHost()
         XCTAssertTrue(delegate.batches.isEmpty, "the read left to the queue")
 
         link.script(CommandType.GET_RECORD, recordOfOurTempBasal(delivered: 0.35))

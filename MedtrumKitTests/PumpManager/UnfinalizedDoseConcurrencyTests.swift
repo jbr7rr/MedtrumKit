@@ -202,13 +202,13 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
     }
 
     func testPatchStartAndRecordMatchOnlyWhileRunning() {
-        let tempBasal = UnfinalizedDose(tempRate: 1.0, duration: .minutes(30), insulinType: nil, automatic: true)
+        let tempBasal = UnfinalizedDose(doseId: nil, tempRate: 1.0, duration: .minutes(30), insulinType: nil, automatic: true)
         XCTAssertTrue(tempBasal.setPumpStartTime(t0))
         // the first one known stays
         XCTAssertFalse(tempBasal.setPumpStartTime(t0.addingTimeInterval(5)))
         XCTAssertEqual(tempBasal.pumpStartTime, t0)
 
-        let ended = UnfinalizedDose(tempRate: 1.0, duration: .minutes(30), insulinType: nil, automatic: true)
+        let ended = UnfinalizedDose(doseId: nil, tempRate: 1.0, duration: .minutes(30), insulinType: nil, automatic: true)
         ended.finish(.cancelled, endedAt: Date.now)
         // a status after the end describes another segment
         XCTAssertFalse(ended.setPumpStartTime(t0))
@@ -312,7 +312,7 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
     /// A long temp basal finalized from our estimate: its rate × duration, in 0.05 U steps - 1.5 U/h for 24 h is 36 U,
     /// not the 30 U the table of rates ends at - and to the nearest step
     func testTempBasalEstimateIsNotCappedAtTheHighestRate() {
-        let day = UnfinalizedDose(tempRate: 1.5, duration: .minutes(24 * 60), insulinType: nil, automatic: false, startDate: t0)
+        let day = UnfinalizedDose(doseId: nil, tempRate: 1.5, duration: .minutes(24 * 60), insulinType: nil, automatic: false, startDate: t0)
         let end = t0.addingTimeInterval(.minutes(24 * 60))
         day.finish(.completed, endedAt: end, at: end)
         XCTAssertEqual(day.fallbackDeliveredUnits, 36, accuracy: 0.0001)
@@ -320,7 +320,7 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertEqual(day.finalEvent?.dose?.deliveredUnits ?? 0, 36, accuracy: 0.0001)
 
         // 0.6 U/h for 897 s: 0.1495 U
-        let short = UnfinalizedDose(tempRate: 0.6, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
+        let short = UnfinalizedDose(doseId: nil, tempRate: 0.6, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
         short.finish(.cancelled, endedAt: t0.addingTimeInterval(897), at: t0.addingTimeInterval(897))
         XCTAssertEqual(short.fallbackDeliveredUnits, 0.15, accuracy: 0.0001)
     }
@@ -330,7 +330,7 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
     func testTempBasalEstimateGoesFromTheLastStatusOfItsSegment() throws {
         // 1.2 U/h, ended 21 min in: 0.42 U, 0.4 U as rate × duration
         func tempBasal(showing delivered: Double?, at minute: Double) -> UnfinalizedDose {
-            let dose = UnfinalizedDose(tempRate: 1.2, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
+            let dose = UnfinalizedDose(doseId: nil, tempRate: 1.2, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
             if let delivered {
                 XCTAssertTrue(dose.noteStatusDelivery(delivered, receivedAt: t0.addingTimeInterval(.minutes(minute))))
             }
@@ -362,7 +362,7 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertEqual(tempBasal(showing: 0.1, at: 11).fallbackDeliveredUnits, 0.3, accuracy: 0.0001)
 
         // Only the latest status, and only while it runs; kept through a property list, and absent before it was kept
-        let dose = UnfinalizedDose(tempRate: 1.2, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
+        let dose = UnfinalizedDose(doseId: nil, tempRate: 1.2, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
         XCTAssertTrue(dose.noteStatusDelivery(0.1, receivedAt: t0.addingTimeInterval(.minutes(10))))
         XCTAssertFalse(dose.noteStatusDelivery(0.05, receivedAt: t0.addingTimeInterval(.minutes(5))))
         dose.finish(.cancelled, endedAt: t0.addingTimeInterval(.minutes(20)), at: t0.addingTimeInterval(.minutes(20)))

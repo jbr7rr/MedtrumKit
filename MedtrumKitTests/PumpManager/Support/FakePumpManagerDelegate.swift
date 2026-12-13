@@ -4,9 +4,14 @@ import LoopKit
 /// Stands in for the host: records what the pump manager tells it, and answers event batches the way
 /// the test asks - acknowledged straight away by default, failed, or held until `releaseHeldBatches`.
 ///
-/// The manager calls in on `queue` (the delegate queue), except for device log entries, which arrive
-/// on whatever thread logged them - so everything is behind one lock.
-final class FakePumpManagerDelegate: PumpManagerDelegate {
+/// Each awaited call does its work on `queue`, as a host hops onto its own queue (iAPS's `processQueue`): work put on
+/// `queue` holds up the calls behind it. The manager awaits each call before making the next, so a held batch holds
+/// up every call after it. Status updates and device log entries arrive on whatever thread sent them - so everything
+/// is behind one lock.
+///
+/// Conforms in an extension: `PersistedAlertStore` is on the main actor, and a conformance on the class itself would put
+/// all of it there.
+final class FakePumpManagerDelegate {
     struct Batch {
         let events: [NewPumpEvent]
         let lastReconciliation: Date?
@@ -35,15 +40,28 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     enum BatchReply {
         case acknowledge
         case fail(Error)
-        /// Keep the completion until `releaseHeldBatches`
+        /// Return only on `releaseHeldBatches`
         case hold
+    }
+
+    /// A batch held: the call returns once it is released - released before the call waits, it returns at once
+    private final class HeldBatch {
+        let batch: Int
+        let manager: ObjectIdentifier
+        var continuation: CheckedContinuation<Void, Error>?
+        var outcome: Result<Void, Error>?
+
+        init(batch: Int, manager: ObjectIdentifier) {
+            self.batch = batch
+            self.manager = manager
+        }
     }
 
     let queue = DispatchQueue(label: "com.nightscout.MedtrumKitTests.fakeDelegate")
 
     private let lock = NSLock()
     private var recordedBatches: [Batch] = []
-    private var heldCompletions: [(batch: Int, completion: (Error?) -> Void)] = []
+    private var heldBatches: [HeldBatch] = []
     private var reply: BatchReply = .acknowledge
     private var recordedStateUpdates = 0
     private var lastSavedState: PumpManager.RawStateValue?
@@ -56,6 +74,7 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     private var recordedRetractions: [Alert.Identifier] = []
     private var recordedAlertActions: [AlertAction] = []
     private var recordedLogEntries: [LogEntry] = []
+    private var recordedCalls: [Call] = []
     private var recordedHeartbeats = 0
     private var afterSaving: ((PumpManager.RawStateValue) -> Void)?
 
@@ -66,22 +85,34 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         set { lock.withLock { reply = newValue } }
     }
 
-    /// Completes every held batch with `error`, on the delegate queue like the host would
+    /// Answers every held batch: stored, or not with `error`
     func releaseHeldBatches(error: Error? = nil) {
-        let completions = lock.withLock { () -> [(Error?) -> Void] in
-            defer { heldCompletions = [] }
+        let outcome: Result<Void, Error> = error.map { .failure($0) } ?? .success(())
+        let waiting = lock.withLock { () -> [(CheckedContinuation<Void, Error>, Result<Void, Error>)] in
+            defer { heldBatches = [] }
             if error != nil {
-                for held in heldCompletions {
+                for held in heldBatches {
                     recordedBatches[held.batch].stored = false
                 }
             }
-            return heldCompletions.map(\.completion)
+            return heldBatches.compactMap { held in
+                guard let continuation = held.continuation else {
+                    held.outcome = outcome
+                    return nil
+                }
+                return (continuation, outcome)
+            }
         }
 
-        queue.async {
-            for completion in completions {
-                completion(error)
-            }
+        for (continuation, outcome) in waiting {
+            continuation.resume(with: outcome)
+        }
+    }
+
+    deinit {
+        // Not left waiting for good: a manager's calls behind a held batch end with the test
+        for held in heldBatches {
+            held.continuation?.resume(throwing: CancellationError())
         }
     }
 
@@ -115,7 +146,13 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     }
 
     var heldBatchCount: Int {
-        lock.withLock { heldCompletions.count }
+        lock.withLock { heldBatches.count }
+    }
+
+    /// `pumpManager` waits on a batch held: none of its calls after it arrive until it is released
+    func holdsBatch(of pumpManager: PumpManager) -> Bool {
+        let manager = ObjectIdentifier(pumpManager)
+        return lock.withLock { heldBatches.contains { $0.manager == manager } }
     }
 
     var stateUpdates: Int {
@@ -164,6 +201,23 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         lock.withLock { recordedAlertActions }
     }
 
+    /// An awaited call, as the host took it
+    enum Call: Equatable {
+        case stateSaved
+        /// The batch, by its index in `batches`
+        case batch(Int)
+        case alertIssued(Alert.Identifier)
+        case alertRetracted(Alert.Identifier)
+        case error
+        case reservoir
+        case heartbeat
+    }
+
+    /// Every awaited call, in the order the host took them
+    var calls: [Call] {
+        lock.withLock { recordedCalls }
+    }
+
     var logEntries: [LogEntry] {
         lock.withLock { recordedLogEntries }
     }
@@ -174,39 +228,67 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
 
     // MARK: PumpManagerDelegate
 
+    /// `body` on `queue`, as a host does its work
+    private func onQueue<T>(_ body: @escaping () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                continuation.resume(returning: body())
+            }
+        }
+    }
+
     func pumpManager(
-        _: PumpManager,
+        _ pumpManager: PumpManager,
         hasNewPumpEvents events: [NewPumpEvent],
         lastReconciliation: Date?,
-        replacePendingEvents: Bool,
-        completion: @escaping (Error?) -> Void
-    ) {
-        let reply = lock.withLock { () -> BatchReply in
-            var stored = true
-            if case .fail = self.reply {
-                stored = false
-            }
-            recordedBatches.append(Batch(
-                events: events,
-                lastReconciliation: lastReconciliation,
-                replacePendingEvents: replacePendingEvents,
-                savedState: lastSavedState,
-                stored: stored
-            ))
+        replacePendingEvents: Bool
+    ) async throws {
+        let manager = ObjectIdentifier(pumpManager)
+        let (reply, held) = await onQueue { () -> (BatchReply, HeldBatch?) in
+            self.lock.withLock {
+                var stored = true
+                if case .fail = self.reply {
+                    stored = false
+                }
+                self.recordedBatches.append(Batch(
+                    events: events,
+                    lastReconciliation: lastReconciliation,
+                    replacePendingEvents: replacePendingEvents,
+                    savedState: self.lastSavedState,
+                    stored: stored
+                ))
+                self.recordedCalls.append(.batch(self.recordedBatches.count - 1))
 
-            if case .hold = self.reply {
-                heldCompletions.append((recordedBatches.count - 1, completion))
+                guard case .hold = self.reply else {
+                    return (self.reply, nil)
+                }
+                let held = HeldBatch(batch: self.recordedBatches.count - 1, manager: manager)
+                self.heldBatches.append(held)
+                return (self.reply, held)
             }
-            return self.reply
         }
 
         switch reply {
         case .acknowledge:
-            completion(nil)
+            return
         case let .fail(error):
-            completion(error)
+            throw error
         case .hold:
-            break
+            guard let held else {
+                return
+            }
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let outcome = lock.withLock { () -> Result<Void, Error>? in
+                    guard let outcome = held.outcome else {
+                        held.continuation = continuation
+                        return nil
+                    }
+                    return outcome
+                }
+                if let outcome {
+                    continuation.resume(with: outcome)
+                }
+            }
         }
     }
 
@@ -218,34 +300,39 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     func pumpManager(
         _: PumpManager,
         didReadReservoirValue units: Double,
-        at date: Date,
-        completion: @escaping (Swift.Result<(newValue: ReservoirValue, lastValue: ReservoirValue?, areStoredValuesContinuous: Bool), Error>)
-            -> Void
-    ) {
-        lock.withLock {
-            recordedReservoirReads.append(ReservoirRead(units: units, date: date))
+        at date: Date
+    ) async throws -> (newValue: ReservoirValue, lastValue: ReservoirValue?, areStoredValuesContinuous: Bool) {
+        await onQueue {
+            self.lock.withLock {
+                self.recordedReservoirReads.append(ReservoirRead(units: units, date: date))
+                self.recordedCalls.append(.reservoir)
+            }
         }
 
-        completion(.success((
-            newValue: FakeReservoirValue(startDate: date, unitVolume: units),
-            lastValue: nil,
-            areStoredValuesContinuous: true
-        )))
+        return (newValue: FakeReservoirValue(startDate: date, unitVolume: units), lastValue: nil, areStoredValuesContinuous: true)
     }
 
-    func pumpManagerDidUpdateState(_ pumpManager: PumpManager) {
+    func pumpManagerDidUpdateState(_ pumpManager: PumpManager) async {
+        await onQueue {
+            self.saveState(of: pumpManager)
+        }
+    }
+
+    /// What `pumpManagerDidUpdateState` does on `queue`: the state read and saved, then `afterSavingState`
+    func saveState(of pumpManager: PumpManager) {
         let rawState = pumpManager.rawState
         let afterSaving = lock.withLock { () -> ((PumpManager.RawStateValue) -> Void)? in
             recordedStateUpdates += 1
             lastSavedState = rawState
             stateSaves.append((rawState, recordedBatches.count))
+            recordedCalls.append(.stateSaved)
             return afterSaving
         }
         // What the host does after it saved it - iAPS logs it, and tells of the pump's status - held up, say
         afterSaving?(rawState)
     }
 
-    /// Runs on the delegate queue each time the state was saved, before `pumpManagerDidUpdateState` returns
+    /// Runs on `queue` each time the state was saved, before `pumpManagerDidUpdateState` returns
     var afterSavingState: ((PumpManager.RawStateValue) -> Void)? {
         get { lock.withLock { afterSaving } }
         set { lock.withLock { afterSaving = newValue } }
@@ -257,39 +344,39 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         }
     }
 
-    func pumpManager(_: PumpManager, didError error: PumpManagerError) {
-        lock.withLock {
-            recordedErrors.append(error)
+    func pumpManager(_: PumpManager, didError error: PumpManagerError) async {
+        await onQueue {
+            self.lock.withLock {
+                self.recordedErrors.append(error)
+                self.recordedCalls.append(.error)
+            }
         }
     }
 
-    func pumpManagerBLEHeartbeatDidFire(_: PumpManager) {
-        lock.withLock {
-            recordedHeartbeats += 1
+    func pumpManagerBLEHeartbeatDidFire(_: PumpManager) async {
+        await onQueue {
+            self.lock.withLock {
+                self.recordedHeartbeats += 1
+                self.recordedCalls.append(.heartbeat)
+            }
         }
     }
 
-    func pumpManagerMustProvideBLEHeartbeat(_: PumpManager) -> Bool {
+    func pumpManagerMustProvideBLEHeartbeat(_: PumpManager) async -> Bool {
         false
     }
 
-    func pumpManagerWillDeactivate(_: PumpManager) {}
+    func pumpManagerWantsDeletion(_: PumpManager) async {}
 
-    func pumpManagerPumpWasReplaced(_: PumpManager) {}
+    func pumpManagerPumpWasReplaced(_: PumpManager) async {}
 
-    func pumpManager(_: PumpManager, didUpdatePumpRecordsBasalProfileStartEvents _: Bool) {}
+    func pumpManager(_: PumpManager, didUpdatePumpRecordsBasalProfileStartEvents _: Bool) async {}
 
-    func pumpManager(_: PumpManager, didAdjustPumpClockBy _: TimeInterval) {}
+    func pumpManager(_: PumpManager, didAdjustPumpClockBy _: TimeInterval) async {}
 
-    func pumpManager(
-        _: PumpManager,
-        didRequestBasalRateScheduleChange _: BasalRateSchedule,
-        completion: @escaping (Error?) -> Void
-    ) {
-        completion(nil)
-    }
+    func pumpManager(_: PumpManager, didRequestBasalRateScheduleChange _: BasalRateSchedule) async throws {}
 
-    func startDateToFilterNewPumpEvents(for _: PumpManager) -> Date {
+    func startDateToFilterNewPumpEvents(for _: PumpManager) async -> Date {
         Date.distantPast
     }
 
@@ -299,6 +386,10 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
 
     var automaticDosingEnabled: Bool {
         true
+    }
+
+    var automatedTreatmentState: AutomatedTreatmentState? {
+        nil
     }
 
     // MARK: DeviceManagerDelegate
@@ -319,36 +410,42 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
 
     // MARK: AlertIssuer
 
-    func issueAlert(_ alert: Alert) {
-        lock.withLock {
-            recordedAlerts.append(alert)
-            recordedAlertActions.append(.issued(alert.identifier))
+    /// Not on the main actor, as a host on the dosing path keeps it: the order of the calls is the manager's
+    nonisolated func issueAlert(_ alert: Alert) async {
+        await onQueue {
+            self.lock.withLock {
+                self.recordedAlerts.append(alert)
+                self.recordedAlertActions.append(.issued(alert.identifier))
+                self.recordedCalls.append(.alertIssued(alert.identifier))
+            }
         }
     }
 
-    func retractAlert(identifier: Alert.Identifier) {
-        lock.withLock {
-            recordedRetractions.append(identifier)
-            recordedAlertActions.append(.retracted(identifier))
+    nonisolated func retractAlert(identifier: Alert.Identifier) async {
+        await onQueue {
+            self.lock.withLock {
+                self.recordedRetractions.append(identifier)
+                self.recordedAlertActions.append(.retracted(identifier))
+                self.recordedCalls.append(.alertRetracted(identifier))
+            }
         }
     }
 
     // MARK: PersistedAlertStore
 
-    func doesIssuedAlertExist(identifier _: Alert.Identifier, completion: @escaping (Swift.Result<Bool, Error>) -> Void) {
-        completion(.success(false))
+    func doesIssuedAlertExist(identifier _: Alert.Identifier) async throws -> Bool {
+        false
     }
 
-    func lookupAllUnretracted(managerIdentifier _: String, completion: @escaping (Swift.Result<[PersistedAlert], Error>) -> Void) {
-        completion(.success([]))
+    func lookupAllUnretracted(managerIdentifier _: String) async throws -> [PersistedAlert] {
+        []
     }
 
-    func lookupAllUnacknowledgedUnretracted(
-        managerIdentifier _: String,
-        completion: @escaping (Swift.Result<[PersistedAlert], Error>) -> Void
-    ) {
-        completion(.success([]))
+    func lookupAllUnacknowledgedUnretracted(managerIdentifier _: String) async throws -> [PersistedAlert] {
+        []
     }
 
-    func recordRetractedAlert(_: Alert, at _: Date) {}
+    func recordRetractedAlert(_: Alert, at _: Date) async throws {}
 }
+
+extension FakePumpManagerDelegate: PumpManagerDelegate {}

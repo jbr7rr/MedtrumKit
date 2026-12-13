@@ -577,6 +577,7 @@ extension ManagerBolusScenarioTests {
         _ units: Double,
         _ answer: FakeMedtrumLink.Answer,
         activationType: BolusActivationType = .manualNoRecommendation,
+        doseId: UUID = UUID(),
         answerTakes: TimeInterval = 0
     ) throws -> (atWrite: PumpManager.RawStateValue, error: PumpManagerError?) {
         let atWrite = Locked<PumpManager.RawStateValue?>(nil)
@@ -585,7 +586,7 @@ extension ManagerBolusScenarioTests {
             Thread.sleep(forTimeInterval: answerTakes)
         }
 
-        let error = commandBolus(units, activationType: activationType)
+        let error = commandBolus(units, activationType: activationType, doseId: doseId)
         settle()
 
         XCTAssertNil(pumpManager.state.pendingBolus, "cleared as its outcome came in")

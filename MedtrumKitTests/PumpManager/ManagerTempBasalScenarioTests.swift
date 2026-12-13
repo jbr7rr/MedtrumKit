@@ -689,6 +689,7 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         // Back-dated - the identity of a dose is its start to the second, and the new one starts now
         let sentAt = Date.now.addingTimeInterval(-300)
         let pending = UnfinalizedDose(
+            doseId: nil,
             tempRate: 0,
             duration: Self.hour,
             insulinType: nil,

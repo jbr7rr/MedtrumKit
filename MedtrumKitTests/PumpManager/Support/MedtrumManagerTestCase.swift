@@ -128,7 +128,6 @@ class MedtrumManagerTestCase: XCTestCase {
         pumpManager.now = { (frozenAt ?? Date.now).addingTimeInterval(clockOffset.value) }
         let uptimeOffset = uptimeOffset
         pumpManager.uptime = { TimeInterval.continuousUptime + uptimeOffset.value }
-        pumpManager.delegateQueue = delegate.queue
         pumpManager.pumpManagerDelegate = delegate
         self.pumpManager = pumpManager
         return pumpManager
@@ -196,7 +195,7 @@ class MedtrumManagerTestCase: XCTestCase {
     func runningTempBasal(rate: Double, startedAgo: TimeInterval, duration: TimeInterval, pumpStartTime: Date? = nil) -> UnfinalizedDose {
         let start = Date.now.addingTimeInterval(-startedAgo)
 
-        var raw = UnfinalizedDose(tempRate: rate, duration: duration, insulinType: nil, automatic: true).rawValue
+        var raw = UnfinalizedDose(doseId: UUID(), tempRate: rate, duration: duration, insulinType: nil, automatic: true).rawValue
         raw["startDate"] = start
         raw["estimatedEndDate"] = start.addingTimeInterval(duration)
         raw["pumpStartTime"] = pumpStartTime
@@ -266,10 +265,11 @@ class MedtrumManagerTestCase: XCTestCase {
     func commandBolus(
         _ units: Double,
         activationType: BolusActivationType = .manualNoRecommendation,
+        doseId: UUID = UUID(),
         timeout: TimeInterval = 5
     ) -> PumpManagerError? {
         let outcome: PumpManagerError?? = completion(of: "enactBolus", timeout: timeout) { done in
-            self.pumpManager.enactBolus(units: units, activationType: activationType, completion: done)
+            self.pumpManager.enactBolus(doseId: doseId, units: units, activationType: activationType, completion: done)
         }
         return outcome ?? nil
     }
@@ -280,9 +280,14 @@ class MedtrumManagerTestCase: XCTestCase {
         }
     }
 
-    func commandTempBasal(_ unitsPerHour: Double, duration: TimeInterval, timeout: TimeInterval = 5) -> PumpManagerError? {
+    func commandTempBasal(
+        _ unitsPerHour: Double,
+        duration: TimeInterval,
+        doseId: UUID = UUID(),
+        timeout: TimeInterval = 5
+    ) -> PumpManagerError? {
         let outcome: PumpManagerError?? = completion(of: "enactTempBasal", timeout: timeout) { done in
-            self.pumpManager.enactTempBasal(unitsPerHour: unitsPerHour, for: duration, completion: done)
+            self.pumpManager.enactTempBasal(doseId: doseId, unitsPerHour: unitsPerHour, for: duration, completion: done)
         }
         return outcome ?? nil
     }
@@ -304,7 +309,7 @@ class MedtrumManagerTestCase: XCTestCase {
         return cancelled == tempBasalCancelled
     }
 
-    /// Keeps the host - the delegate queue - busy from now until the returned release is called, 60 s at most: what the
+    /// Keeps the host - its queue - busy from now until the returned release is called, 60 s at most: what the
     /// manager hands it meanwhile waits
     func stallHost() -> () -> Void {
         let free = DispatchSemaphore(value: 0)
@@ -396,7 +401,7 @@ class MedtrumManagerTestCase: XCTestCase {
     }
 
     /// Lets everything the manager posted run. `notifyStateDidChange` hops to the main queue and from
-    /// there to the delegate queue, event batches go to the delegate queue directly, and the record store
+    /// there to the delegate calls, event batches go to the delegate calls directly, and the record store
     /// lands on main.
     /// What the settings screen tells of the doses the driver could not be sure of: each, and where it is
     var uncertain: [(kind: UncertainDelivery.Kind, cause: UncertainDelivery.Cause, phase: UncertainDelivery.Phase, delivered: Double?, record: Int?)] {
@@ -416,7 +421,40 @@ class MedtrumManagerTestCase: XCTestCase {
             }
             wait(for: [drained], timeout: 5)
 
-            delegate.queue.sync {}
+            drainHost()
+        }
+    }
+
+    /// Every delegate call `manager` made so far has reached `host` - the scenario's manager and host unless given -
+    /// or it waits on a batch the host holds, which every call after it waits on. From any thread; on the main thread
+    /// its queue runs meanwhile.
+    func drainHost(
+        _ manager: MedtrumPumpManager? = nil,
+        host: FakePumpManagerDelegate? = nil,
+        timeout: TimeInterval = 5,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        guard let manager = manager ?? pumpManager, let host = host ?? delegate else {
+            return
+        }
+
+        let reached = DispatchSemaphore(value: 0)
+        manager.pumpDelegate.notify { _ in
+            reached.signal()
+        }
+        let deadline = Date.now.addingTimeInterval(timeout)
+        while reached.wait(timeout: .now() + 0.002) != .success {
+            if Thread.isMainThread {
+                RunLoop.current.run(mode: .default, before: Date.now.addingTimeInterval(0.002))
+            }
+            if host.holdsBatch(of: manager) {
+                return
+            }
+            if Date.now > deadline {
+                XCTFail("The delegate calls did not reach the host within \(Int(timeout)) s", file: file, line: line)
+                return
+            }
         }
     }
 }

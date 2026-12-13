@@ -218,6 +218,7 @@ extension ManagerPatchChangeScenarioTests {
         let state = endedSessionState()
         state.pumpState = .primed
         let bolus = UnfinalizedDose(
+            doseId: nil,
             units: 2,
             duration: 120,
             activationType: .manualNoRecommendation,

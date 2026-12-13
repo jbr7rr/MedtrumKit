@@ -13,7 +13,7 @@ extension ManagerBolusScenarioTests {
         let secondDone = expectation(description: "second bolus")
         let secondResult = Locked<PumpManagerError?>(nil)
         link.script(CommandType.SET_BOLUS, .fragments(["0f1343000000a903ec00f907ab17b300"])) { [unowned self] in
-            pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { error in
+            pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { error in
                 secondResult.value = error
                 secondDone.fulfill()
             }
@@ -40,7 +40,7 @@ extension ManagerBolusScenarioTests {
     func testRejectedBolusLeavesWhatOtherOperationsHaveInTheState() {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 936, reservoir: 75))
 
-        let running = UnfinalizedDose(units: 0.5, duration: 20, activationType: .manualNoRecommendation, insulinType: nil)
+        let running = UnfinalizedDose(doseId: nil, units: 0.5, duration: 20, activationType: .manualNoRecommendation, insulinType: nil)
         let cancelDone = expectation(description: "cancelBolus")
         link.script(CommandType.SET_BOLUS, .failure(.invalidResponse(code: 8))) { [unowned self] in
             pumpManager.state.bolusDose = running
@@ -50,7 +50,7 @@ extension ManagerBolusScenarioTests {
 
         let atRejection = Locked<(bolus: UnfinalizedDose?, cancelingSince: Date?)?>(nil)
         let rejected: PumpManagerError?? = completion(of: "enactBolus") { done in
-            self.pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { error in
+            self.pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { error in
                 // The cancel waits for this command: what it finds is what the rejection left
                 atRejection.value = (self.pumpManager.state.bolusDose, self.pumpManager.state.cancelingBolusSince)
                 done(error)
@@ -76,7 +76,7 @@ extension ManagerBolusScenarioTests {
         link.script(CommandType.SET_BOLUS, .fragments(["0f1343000000a903ec00f907ab17b300"])) { [unowned self] in
             link.connectError = .failedToConnectToDevice
             let reported = DispatchSemaphore(value: 0)
-            pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { error in
+            pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { error in
                 secondResult.value = error
                 reported.signal()
                 secondDone.fulfill()
@@ -117,7 +117,7 @@ extension ManagerBolusScenarioTests {
         XCTAssertNil(pumpManager.state.cancelingBolusSince)
 
         // The loop's next bolus, ahead of the cancel on the lock
-        let next = UnfinalizedDose(units: 0.5, duration: 20, activationType: .automatic, insulinType: nil)
+        let next = UnfinalizedDose(doseId: nil, units: 0.5, duration: 20, activationType: .automatic, insulinType: nil)
         next.noteAnswer(recordSequence: 124)
         pumpManager.withDoseReportLock { pumpManager.state.bolusDose = next }
         XCTAssertEqual(pumpManager.state.bolusState, .inProgress, "not shown as cancelled")
@@ -271,7 +271,7 @@ extension ManagerBolusScenarioTests {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         let release = holdCommandLock()
         let cancel = startCancel()
-        let running = UnfinalizedDose(units: 0.5, duration: 20, activationType: .automatic, insulinType: nil)
+        let running = UnfinalizedDose(doseId: nil, units: 0.5, duration: 20, activationType: .automatic, insulinType: nil)
         pumpManager.withDoseReportLock { pumpManager.state.bolusDose = running }
         XCTAssertEqual(pumpManager.state.bolusState, .inProgress)
 

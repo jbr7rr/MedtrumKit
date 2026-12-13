@@ -392,6 +392,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
     func testCompletionNamingARecordBeforeTheNextOnesAnswerIsLeftToACancelledUnansweredOne() throws {
         runTinyBolusSetup()
         let cancelled = UnfinalizedDose(
+            doseId: nil,
             units: 1,
             duration: 40,
             activationType: .manualNoRecommendation,
@@ -650,9 +651,9 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
     /// settled as the state is read back - what is not known not claimed. A final dose is not noted.
     func testUncertainDeliveriesLeftUnsettledAreSettledAsTheStateIsReadBack() throws {
         runTinyBolusSetup()
-        let finalized = UnfinalizedDose(units: 1, duration: 40, activationType: .automatic, insulinType: nil, startDate: Date.now.addingTimeInterval(-600))
+        let finalized = UnfinalizedDose(doseId: nil, units: 1, duration: 40, activationType: .automatic, insulinType: nil, startDate: Date.now.addingTimeInterval(-600))
         finalized.noteCommand(sentAt: finalized.startDate, uptime: nil, sequence: 936)
-        let gone = UnfinalizedDose(units: 2, duration: 80, activationType: .automatic, insulinType: nil, startDate: Date.now.addingTimeInterval(-300))
+        let gone = UnfinalizedDose(doseId: nil, units: 2, duration: 80, activationType: .automatic, insulinType: nil, startDate: Date.now.addingTimeInterval(-300))
         gone.noteCommand(sentAt: gone.startDate, uptime: nil, sequence: 936)
         pumpManager.withDoseReportLock {
             pumpManager.noteUncertainDelivery(.bolus, .endNotSeen, of: finalized)
@@ -669,7 +670,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(phases, [.settled(.final), .settled(.untracked)])
         XCTAssertEqual(readBack.uncertainDeliveries.first?.delivered ?? 0, 0.5, accuracy: 0.001)
 
-        let late = UnfinalizedDose(units: 3, duration: 120, activationType: .automatic, insulinType: nil, startDate: Date.now)
+        let late = UnfinalizedDose(doseId: nil, units: 3, duration: 120, activationType: .automatic, insulinType: nil, startDate: Date.now)
         late.finish(.completionNotSeen, endedAt: nil)
         XCTAssertTrue(late.finalize(deliveredUnits: 3, endDate: nil))
         pumpManager.withDoseReportLock {
@@ -683,6 +684,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
     func testUncertainDeliveriesAreSavedClearedAndCapped() {
         runTinyBolusSetup()
         let settled = UnfinalizedDose(
+            doseId: nil,
             units: 1,
             duration: 40,
             activationType: .automatic,
@@ -691,6 +693,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
         )
         settled.noteCommand(sentAt: settled.startDate, uptime: nil, sequence: 936)
         let pending = UnfinalizedDose(
+            doseId: nil,
             units: 2,
             duration: 80,
             activationType: .automatic,
@@ -723,6 +726,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
 
         for index in 0 ..< MedtrumPumpManager.uncertainDeliveriesKept + 5 {
             let dose = UnfinalizedDose(
+                doseId: nil,
                 units: 1,
                 duration: 40,
                 activationType: .automatic,
