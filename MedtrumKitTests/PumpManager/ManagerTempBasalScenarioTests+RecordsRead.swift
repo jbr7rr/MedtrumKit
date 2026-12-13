@@ -956,6 +956,8 @@ extension ManagerTempBasalScenarioTests {
         delegate.releaseHeldBatches(error: NSError(domain: "host", code: 1))
         settle()
         XCTAssertEqual(delegate.batches.count, 2)
+        // The second batch's log entries reached the host ahead of it
+        XCTAssertEqual(resent(), 0, "warned of while its batch awaited its answer")
         pumpManager.emitPumpEvents([])
         settle()
 
