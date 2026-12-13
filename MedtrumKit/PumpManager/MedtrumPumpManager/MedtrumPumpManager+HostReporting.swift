@@ -268,18 +268,22 @@ public extension MedtrumPumpManager {
                 return
             }
 
+            // Put together while an earlier batch awaited its answer: a final the host stored with that one is not
+            // handed over again. Every block before this one has run, its acknowledgement with it.
+            let (sentFinals, sentEvents) = self.unconfirmedFinals(finals, of: events)
+
             await delegate.pumpManagerDidUpdateState(self)
 
             // A final in full as its session ended, the user yet to be told of it - with no host as it was fixed - is told
             // of as it goes out: once the host stores it, the dose is gone, and the note with it
-            for dose in finals {
+            for dose in sentFinals {
                 self.warnOfBolusCountedAtSessionEnd(dose)
             }
 
             do {
                 try await delegate.pumpManager(
                     self,
-                    hasNewPumpEvents: events,
+                    hasNewPumpEvents: sentEvents,
                     lastReconciliation: self.state.lastSync,
                     replacePendingEvents: replacePendingEvents
                 )
@@ -292,11 +296,11 @@ public extension MedtrumPumpManager {
 
             // Stored: what the host does with it moves Loop's watermark
             self.doseReportLock.withLock {
-                self.loopWatermarkModel.store(events, replacePendingEvents: replacePendingEvents)
+                self.loopWatermarkModel.store(sentEvents, replacePendingEvents: replacePendingEvents)
                 self.state.loopWatermark = self.loopWatermarkModel.date
             }
             self.acknowledgeHeld(held)
-            self.acknowledgeFinals(finals)
+            self.acknowledgeFinals(sentFinals)
         }
     }
 
@@ -434,6 +438,25 @@ public extension MedtrumPumpManager {
             return
         }
         emitBolusEvents([event])
+    }
+
+    /// Of `finals`, those the host has yet to confirm - still in `awaitingRecord` - and `events` without the final reports
+    /// of the others: stored with a batch answered since these were put together, or given up on (`dropExpiredFinals`).
+    /// In a delegate call, before the batch goes out.
+    private func unconfirmedFinals(
+        _ finals: [UnfinalizedDose],
+        of events: [NewPumpEvent]
+    ) -> (finals: [UnfinalizedDose], events: [NewPumpEvent]) {
+        let awaiting = state.awaitingRecord
+        let unconfirmed = finals.filter { dose in awaiting.contains { $0 === dose } }
+        guard unconfirmed.count < finals.count else {
+            return (finals, events)
+        }
+
+        let stored = Set(finals.filter { dose in !unconfirmed.contains { $0 === dose } }.compactMap(\.finalEvent?.raw))
+        let remaining = events.filter { event in event.dose?.isMutable != false || !stored.contains(event.raw) }
+        log.debug("Not handing over again \(events.count - remaining.count) final report(s) the host stored meanwhile")
+        return (unconfirmed, remaining)
     }
 
     /// The host stored a batch: the finals it carried need not go out again
