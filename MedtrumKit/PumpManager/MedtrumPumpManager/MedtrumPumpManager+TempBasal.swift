@@ -2,14 +2,16 @@ import LoopKit
 
 public extension MedtrumPumpManager {
     func enactTempBasal(
+        doseId: UUID,
         unitsPerHour: Double,
         for duration: TimeInterval,
         completion: @escaping (LoopKit.PumpManagerError?) -> Void
     ) {
-        enactTempBasal(unitsPerHour: unitsPerHour, duration: duration, automatic: true, completion: completion)
+        enactTempBasal(doseId: doseId, unitsPerHour: unitsPerHour, duration: duration, automatic: true, completion: completion)
     }
 
     func enactTempBasal(
+        doseId: UUID?,
         unitsPerHour: Double,
         duration: TimeInterval,
         automatic: Bool,
@@ -212,7 +214,8 @@ public extension MedtrumPumpManager {
                         cancelAnswer.flatMap {
                             self.cancelSegmentOnPatch(at: at, cancel: $0, cancelSentAt: cancelSentAt, tempBasal: self.state.basalDose)
                         }
-                    }
+                    },
+                    doseId: doseId
                 )
                 self.pendingDoseHandedOut = false
                 return priorSegmentStart
@@ -331,6 +334,7 @@ public extension MedtrumPumpManager {
 
                 // Kept before the batch below goes out, so the state saved with it has it
                 let unconfirmed = UnfinalizedDose(
+                    doseId: doseId,
                     tempRate: unitsPerHour,
                     duration: duration,
                     insulinType: self.state.insulinType,
@@ -380,6 +384,7 @@ public extension MedtrumPumpManager {
 
             // Never before a resume dated up to a second ahead - see `earliestAfter`
             let tempBasalDose = UnfinalizedDose(
+                doseId: doseId,
                 tempRate: unitsPerHour,
                 duration: duration,
                 insulinType: self.state.insulinType,

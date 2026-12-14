@@ -1,4 +1,3 @@
-import HealthKit
 import LoopKit
 import SwiftUI
 
@@ -17,16 +16,18 @@ class PreviousPatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
     @Published var historyPatch: UInt64? = nil
 
     let reservoirVolumeFormatter: QuantityFormatter = {
-        let formatter = QuantityFormatter(for: .internationalUnit())
+        let formatter = QuantityFormatter(for: .internationalUnit)
         formatter.numberFormatter.minimumFractionDigits = 0
         formatter.numberFormatter.maximumFractionDigits = 0
         return formatter
     }()
 
-    let batteryFormatter: QuantityFormatter = {
-        let formatter = QuantityFormatter(for: .volt())
-        formatter.numberFormatter.minimumFractionDigits = 2
-        formatter.numberFormatter.maximumFractionDigits = 2
+    // LoopUnit has no `.volt` case, so volts are rendered via NumberFormatter + " V".
+    let batteryFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
         return formatter
     }()
 
@@ -72,12 +73,12 @@ class PreviousPatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
     }
 
     func batteryText(for voltage: Double) -> String {
-        let quantity = HKQuantity(unit: .volt(), doubleValue: voltage)
-        return batteryFormatter.string(from: quantity) ?? ""
+        guard let formatted = batteryFormatter.string(from: NSNumber(value: voltage)) else { return "" }
+        return "\(formatted) V"
     }
 
     func reservoirText(for units: Double) -> String {
-        let quantity = HKQuantity(unit: .internationalUnit(), doubleValue: units)
+        let quantity = LoopQuantity(unit: .internationalUnit, doubleValue: units)
         return reservoirVolumeFormatter.string(from: quantity) ?? ""
     }
 }

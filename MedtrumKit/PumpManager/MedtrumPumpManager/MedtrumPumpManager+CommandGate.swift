@@ -4,8 +4,8 @@ public extension MedtrumPumpManager {
     /// Hands the state to the host, and waits until it has it - `stateHandOverTimeout` at most: a command is about to
     /// read the records of the temp basal it ended, a round trip or more on the link, and only then does the batch go
     /// out that saves the state with it - or to fail a bolus or a temp basal, which a kill after must not bring back.
-    /// Best effort: a host slower than that is not waited for, and that is logged. Not holding `doseReportLock`, nor on
-    /// the delegate queue.
+    /// Best effort: a host slower than that is not waited for, and that is logged. Not holding `doseReportLock`, nor in
+    /// a delegate call (`pumpDelegate.notify`).
     internal func handOverState(before action: String) {
         guard handOverState(until: .now() + Self.stateHandOverTimeout) else {
             log.warning("The host did not take the state within \(Int(Self.stateHandOverTimeout)) s, \(action) anyway")
@@ -14,11 +14,11 @@ public extension MedtrumPumpManager {
     }
 
     /// Hands the state to the host, and waits until it has it - until `deadline` at most. Returns whether it did. Not
-    /// holding `doseReportLock`, nor on the delegate queue.
+    /// holding `doseReportLock`, nor in a delegate call.
     internal func handOverState(until deadline: DispatchTime) -> Bool {
         let handedOver = DispatchSemaphore(value: 0)
         pumpDelegate.notify { delegate in
-            delegate?.pumpManagerDidUpdateState(self)
+            await delegate?.pumpManagerDidUpdateState(self)
             handedOver.signal()
         }
         return handedOver.wait(timeout: deadline) == .success
@@ -34,7 +34,7 @@ public extension MedtrumPumpManager {
     /// after (device: the stall was its logging). So past the deadline, under `doseReportLock`, which its read takes:
     /// read by the host with `dose` pending, it is on its way to its disk - the host writes what it read right after -
     /// and written all the same, logged. Not read: `notWritten` takes it off the state, in the same step - no read from
-    /// then on has it pending - and the caller fails it, and logs it. Not on the delegate queue.
+    /// then on has it pending - and the caller fails it, and logs it. Not in a delegate call.
     internal func handOverPendingDose(_ dose: String, until deadline: DispatchTime, orElse notWritten: () -> Void) -> Bool {
         // How long it waits - the bound of the command, what is left of it - for the log
         let start = DispatchTime.now()
@@ -215,7 +215,7 @@ public extension MedtrumPumpManager {
     }
 
     internal func logDeviceCommunication(_ message: String, type: DeviceLogEntryType = .send) {
-        // Not dispatching here; if delegate queue is blocked, timestamps will be delayed
+        // Not through `pumpDelegate.notify`: queued behind awaited delegate calls, timestamps would be delayed
         pumpManagerDelegate?.deviceManager(
             self,
             logEventForDeviceIdentifier: logDeviceIdentifier,

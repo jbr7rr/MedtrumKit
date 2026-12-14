@@ -360,7 +360,7 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
 
     private func pumpRemoval() {
         pumpManager?.pumpDelegate.notify { delegate in
-            delegate?.retractAlert(identifier: MedtrumAlert.patchExpiredNotification(after: .hours(1)).alert.identifier)
+            await delegate?.retractAlert(identifier: MedtrumAlert.patchExpiredNotification(after: .hours(1)).alert.identifier)
         }
 
         guard let completionDelegate = self.completionDelegate, let pumpManager = self.pumpManager else {
@@ -368,11 +368,10 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
         }
 
         pumpManager.forgetBluetoothManager()
-        pumpManager.notifyDelegateOfDeactivation {
-            DispatchQueue.main.async {
-                self.pumpManager = nil
-                completionDelegate.completionNotifyingDidComplete(self)
-            }
+        Task {
+            await pumpManager.delete()
+            self.pumpManager = nil
+            completionDelegate.completionNotifyingDidComplete(self)
         }
     }
 }

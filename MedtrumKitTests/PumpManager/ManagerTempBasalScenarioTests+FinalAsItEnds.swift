@@ -231,7 +231,7 @@ extension ManagerTempBasalScenarioTests {
             // Stale, whatever the command's answers made it: only the status moves it now
             pumpManager.state.lastSync = .distantPast
             link.deliverFullStatus(notification: scheduledBasalRunning(), duringReconnect: false)
-            delegate.queue.sync {}
+            drainHost()
             batchesDuringRead.value = delegate.batches.count
             syncedByStatus.value = pumpManager.state.lastSync
         }
@@ -262,7 +262,7 @@ extension ManagerTempBasalScenarioTests {
         let batchesDuringRead = Locked<Int?>(nil)
         link.script(CommandType.GET_RECORD, .timeout) { [unowned self] in
             link.deliverFullStatus(notification: scheduledBasalRunning(), duringReconnect: false)
-            delegate.queue.sync {}
+            drainHost()
             batchesDuringRead.value = delegate.batches.count
         }
         XCTAssertNil(commandTempBasal(0, duration: 0))
@@ -288,7 +288,7 @@ extension ManagerTempBasalScenarioTests {
         let batchesDuringRead = Locked<Int?>(nil)
         link.script(CommandType.GET_RECORD, .fragments(recordOfOurTempBasal(delivered: 0.35))) { [unowned self] in
             pumpManager.emitPumpEvents([own], unlessTempBasalEndPending: true)
-            delegate.queue.sync {}
+            drainHost()
             batchesDuringRead.value = delegate.batches.count
         }
         XCTAssertNil(commandTempBasal(0, duration: 0))
@@ -308,6 +308,7 @@ extension ManagerTempBasalScenarioTests {
     func testResendOfUnconfirmedFinalsWhileItsRecordIsReadWaitsForTheReadsBatch() throws {
         let tempBasal = runTempBasalOfOurs()
         let bolus = UnfinalizedDose(
+            doseId: nil,
             units: 1,
             duration: 40,
             activationType: .manualNoRecommendation,
@@ -322,7 +323,7 @@ extension ManagerTempBasalScenarioTests {
         let batchesDuringRead = Locked<Int?>(nil)
         link.script(CommandType.GET_RECORD, .fragments(recordOfOurTempBasal(delivered: 0.35))) { [unowned self] in
             pumpManager.resendUnacknowledgedFinalsIfDue()
-            delegate.queue.sync {}
+            drainHost()
             batchesDuringRead.value = delegate.batches.count
         }
         XCTAssertNil(commandTempBasal(0, duration: 0))
@@ -343,6 +344,7 @@ extension ManagerTempBasalScenarioTests {
     func testCancelledBolusRaisedWhileItsRecordIsReadGoesOutWithTheReadsBatch() throws {
         let tempBasal = runTempBasalOfOurs()
         let bolus = UnfinalizedDose(
+            doseId: nil,
             units: 1,
             duration: 40,
             activationType: .manualNoRecommendation,
@@ -356,7 +358,7 @@ extension ManagerTempBasalScenarioTests {
         let batchesDuringRead = Locked<Int?>(nil)
         link.script(CommandType.GET_RECORD, .fragments(recordOfOurTempBasal(delivered: 0.35))) { [unowned self] in
             pumpManager.raiseCancelledBolus(delivered: 0.3)
-            delegate.queue.sync {}
+            drainHost()
             batchesDuringRead.value = delegate.batches.count
         }
         XCTAssertNil(commandTempBasal(0, duration: 0))
@@ -484,7 +486,7 @@ extension ManagerTempBasalScenarioTests {
             // Stale, whatever the first status made it: only the second moves it now
             pumpManager.state.lastSync = .distantPast
             link.deliverFullStatus(notification: scheduledRunning, duringReconnect: false)
-            delegate.queue.sync {}
+            drainHost()
             batchesDuringRead.value = delegate.batches.count
             syncedByStatus.value = pumpManager.state.lastSync
         }

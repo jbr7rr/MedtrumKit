@@ -84,14 +84,6 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
         pumpManager?.state.pumpName ?? "Medtrum Nano"
     }
 
-    let reservoirVolumeFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.roundingMode = .floor
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 0
-        return formatter
-    }()
-
     let basalRateFormatter: NumberFormatter = {
         let numberFormatter = NumberFormatter()
         numberFormatter.numberStyle = .decimal
@@ -191,7 +183,7 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
     }
 
     func reservoirText(for units: Double) -> String {
-        reservoirVolumeFormatter.string(from: units as NSNumber) ?? ""
+        ReservoirLevel.measured(units: units).formatted(includeUnit: false)
     }
 
     var tempBasalRemaining: String? {
@@ -289,10 +281,9 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
             return
         }
 
-        pumpManager.notifyDelegateOfDeactivation {
-            DispatchQueue.main.async {
-                self.pumpRemovalAction()
-            }
+        Task { @MainActor in
+            await pumpManager.delete()
+            self.pumpRemovalAction()
         }
     }
 
@@ -373,7 +364,7 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
         // here, or a temp basal cancelled from this screen looks like it came out of nowhere.
         log.info("Stop temp basal (from settings)")
         isUpdatingTempBasal = true
-        pumpManager.enactTempBasal(unitsPerHour: 0, for: 0) { error in
+        pumpManager.enactTempBasal(doseId: nil, unitsPerHour: 0, duration: 0, automatic: true) { error in
             DispatchQueue.main.async {
                 self.isUpdatingTempBasal = false
             }

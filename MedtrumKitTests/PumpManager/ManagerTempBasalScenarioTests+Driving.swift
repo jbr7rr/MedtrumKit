@@ -198,7 +198,8 @@ extension ManagerTempBasalScenarioTests {
         duration: TimeInterval = MedtrumManagerTestCase.hour,
         automatic: Bool = true,
         patchUTCOffset: TimeInterval? = nil,
-        patchAhead: TimeInterval = 0
+        patchAhead: TimeInterval = 0,
+        doseId: UUID? = nil
     ) -> Date {
         let state = activePatchState(patchId: 251, scheduledRate: 0.7, sequence: 118, reservoir: 172.1)
         state.patchUTCOffset = patchUTCOffset
@@ -219,7 +220,7 @@ extension ManagerTempBasalScenarioTests {
 
         let sentAt = Date.now
         let outcome: PumpManagerError?? = completion(of: "enactTempBasal") { done in
-            self.pumpManager.enactTempBasal(unitsPerHour: 0, duration: duration, automatic: automatic, completion: done)
+            self.pumpManager.enactTempBasal(doseId: doseId, unitsPerHour: 0, duration: duration, automatic: automatic, completion: done)
         }
         XCTAssertTrue(isUncertainDelivery(outcome ?? nil))
         settle()
@@ -343,7 +344,7 @@ extension ManagerTempBasalScenarioTests {
 
         link.script(CommandType.SET_TEMP_BASAL, .timeout)
         let outcome: PumpManagerError?? = completion(of: "enactTempBasal") { done in
-            self.pumpManager.enactTempBasal(unitsPerHour: 0, duration: Self.hour, automatic: true, completion: done)
+            self.pumpManager.enactTempBasal(doseId: nil, unitsPerHour: 0, duration: Self.hour, automatic: true, completion: done)
         }
         XCTAssertTrue(isUncertainDelivery(outcome ?? nil))
         settle()

@@ -59,6 +59,7 @@ class ManualTempBasalViewModel: ObservableObject {
         enacting = true
         pumpManager.syncPumpData { _ in
             pumpManager.enactTempBasal(
+                doseId: nil,
                 unitsPerHour: self.selectedRate,
                 duration: self.selectedDuration,
                 automatic: false

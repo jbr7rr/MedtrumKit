@@ -468,7 +468,7 @@ extension ManagerBolusScenarioTests {
             }
             let atFailure = Locked<PumpManager.RawStateValue?>(nil)
             let failed: PumpManagerError?? = completion(of: "enactBolus") { done in
-                self.pumpManager.enactBolus(units: 1.0, activationType: .manualNoRecommendation) { error in
+                self.pumpManager.enactBolus(doseId: UUID(), units: 1.0, activationType: .manualNoRecommendation) { error in
                     atFailure.value = self.delegate.savedState
                     done(error)
                 }

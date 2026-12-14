@@ -14,13 +14,23 @@ public struct PendingBolus: RawRepresentable, Equatable {
     /// saved before this was kept.
     public let sequencePatchId: Int?
     public let automatic: Bool
+    /// The host's id for the bolus - see `UnfinalizedDose.doseId`. Nil for one saved without it.
+    public let doseId: UUID?
 
-    public init(units: Double, sentAt: Date, sequenceAtSend: Int, sequencePatchId: Int? = nil, automatic: Bool) {
+    public init(
+        units: Double,
+        sentAt: Date,
+        sequenceAtSend: Int,
+        sequencePatchId: Int? = nil,
+        automatic: Bool,
+        doseId: UUID? = nil
+    ) {
         self.units = units
         self.sentAt = sentAt
         self.sequenceAtSend = sequenceAtSend
         self.sequencePatchId = sequencePatchId
         self.automatic = automatic
+        self.doseId = doseId
     }
 
     public init?(rawValue: RawValue) {
@@ -34,13 +44,15 @@ public struct PendingBolus: RawRepresentable, Equatable {
             sentAt: sentAt,
             sequenceAtSend: sequenceAtSend,
             sequencePatchId: rawValue["sequencePatchId"] as? Int,
-            automatic: automatic
+            automatic: automatic,
+            doseId: (rawValue["doseId"] as? String).flatMap(UUID.init(uuidString:))
         )
     }
 
     public var rawValue: RawValue {
         var raw: RawValue = ["units": units, "sentAt": sentAt, "sequenceAtSend": sequenceAtSend, "automatic": automatic]
         raw["sequencePatchId"] = sequencePatchId
+        raw["doseId"] = doseId?.uuidString
         return raw
     }
 }
@@ -65,6 +77,8 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
     /// Where the segment that cancel started began, on the patch clock, as its answer said - nil, none went out, or its
     /// answer did not parse: the times of this one are then told through the skew
     public let cancelSegmentStart: Date?
+    /// The host's id for the temp basal - see `UnfinalizedDose.doseId`. Nil for one saved without it.
+    public let doseId: UUID?
 
     public init(
         unitsPerHour: Double,
@@ -74,7 +88,8 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
         sequenceAtSend: Int,
         priorSegmentStart: Date?,
         cancelledAt: Date?,
-        cancelSegmentStart: Date? = nil
+        cancelSegmentStart: Date? = nil,
+        doseId: UUID? = nil
     ) {
         self.unitsPerHour = unitsPerHour
         self.duration = duration
@@ -84,6 +99,7 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
         self.priorSegmentStart = priorSegmentStart
         self.cancelledAt = cancelledAt
         self.cancelSegmentStart = cancelSegmentStart
+        self.doseId = doseId
     }
 
     public init?(rawValue: RawValue) {
@@ -101,7 +117,8 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
             sequenceAtSend: sequenceAtSend,
             priorSegmentStart: rawValue["priorSegmentStart"] as? Date,
             cancelledAt: rawValue["cancelledAt"] as? Date,
-            cancelSegmentStart: rawValue["cancelSegmentStart"] as? Date
+            cancelSegmentStart: rawValue["cancelSegmentStart"] as? Date,
+            doseId: (rawValue["doseId"] as? String).flatMap(UUID.init(uuidString:))
         )
     }
 
@@ -116,6 +133,7 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
         raw["priorSegmentStart"] = priorSegmentStart
         raw["cancelledAt"] = cancelledAt
         raw["cancelSegmentStart"] = cancelSegmentStart
+        raw["doseId"] = doseId?.uuidString
         return raw
     }
 }

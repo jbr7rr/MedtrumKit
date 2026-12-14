@@ -228,7 +228,7 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         state.basalState = .tempBasal
         makeManager(state)
         // What the host had saved before the command
-        delegate.pumpManagerDidUpdateState(pumpManager)
+        delegate.saveState(of: pumpManager)
 
         link.script(CommandType.CANCEL_TEMP_BASAL, fragments: "121907000000010e00eb01ec0094b0a9170300")
         link.script(CommandType.SET_TEMP_BASAL, fragments: "121808000000060000ec01ec0097b0a917f900")
@@ -338,6 +338,7 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         let t0 = Date(timeIntervalSince1970: 1_785_630_000)
 
         let uncertain = UnfinalizedDose(
+            doseId: nil,
             units: 0.3,
             duration: 12,
             activationType: .automatic,
@@ -350,7 +351,7 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         uncertain.noteRecordRead(824)
         uncertain.notePossibleRecord(824)
 
-        let bolus = UnfinalizedDose(units: 2, duration: 80, activationType: .manualNoRecommendation, insulinType: nil)
+        let bolus = UnfinalizedDose(doseId: nil, units: 2, duration: 80, activationType: .manualNoRecommendation, insulinType: nil)
         bolus.noteCommand(sentAt: t0, uptime: nil, sequence: 122)
         bolus.noteAnswer(recordSequence: 123, pumpStartTime: t0.addingTimeInterval(1))
         bolus.updateProgress(delivered: 1.9, at: t0.addingTimeInterval(70))
@@ -358,6 +359,7 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertTrue(bolus.finalize(deliveredUnits: 2, at: t0.addingTimeInterval(200)))
 
         let tempBasal = UnfinalizedDose(
+            doseId: nil,
             tempRate: 0,
             duration: 3600,
             insulinType: nil,

@@ -79,17 +79,14 @@ public extension MedtrumPumpManager {
                 return
             }
 
-            delegate.pumpManager(
-                self,
-                didReadReservoirValue: self.state.reservoir.rounded(toPlaces: 1),
-                at: self.state.lastSync
-            ) { result in
-                switch result {
-                case let .failure(error):
-                    self.handlePumpDelegateError(method: "didReadReservoirValue", error)
-                case .success:
-                    break
-                }
+            do {
+                _ = try await delegate.pumpManager(
+                    self,
+                    didReadReservoirValue: self.state.reservoir.rounded(toPlaces: 1),
+                    at: self.state.lastSync
+                )
+            } catch {
+                self.handlePumpDelegateError(method: "didReadReservoirValue", error)
             }
         }
 
@@ -359,7 +356,7 @@ public extension MedtrumPumpManager {
                 return
             }
 
-            delegate.pumpManager(self, didError: .uncertainDelivery)
+            await delegate.pumpManager(self, didError: .uncertainDelivery)
         }
     }
 
@@ -375,7 +372,7 @@ public extension MedtrumPumpManager {
                 return
             }
 
-            delegate.pumpManager(self, didError: .uncertainDelivery)
+            await delegate.pumpManager(self, didError: .uncertainDelivery)
             self.notifyStateDidChange()
         }
     }
@@ -413,6 +410,7 @@ public extension MedtrumPumpManager {
                     )
                 } else {
                     let dose = UnfinalizedDose(
+                        doseId: pending.doseId,
                         units: pending.units,
                         duration: estimatedDuration(toBolus: pending.units),
                         activationType: pending.automatic ? .automatic : .manualNoRecommendation,
@@ -574,7 +572,7 @@ public extension MedtrumPumpManager {
                     return
                 }
 
-                delegate.pumpManager(self, didError: .uncertainDelivery)
+                await delegate.pumpManager(self, didError: .uncertainDelivery)
             }
         }
 

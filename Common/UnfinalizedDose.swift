@@ -12,6 +12,8 @@ public class UnfinalizedDose {
     public let value: Double
     public let insulinType: InsulinType?
     public let automatic: Bool
+    /// The host's id for the command that started this bolus or temp basal, on every report of it
+    public let doseId: UUID?
 
     /// Why a dose stopped running. Decides what it is finalized as when its record never turns up.
     public enum FinishReason: String {
@@ -264,6 +266,7 @@ public class UnfinalizedDose {
     public var recordSequence: Int? { snapshot.recordSequence }
 
     public init(
+        doseId: UUID?,
         units: Double,
         duration: TimeInterval,
         activationType: BolusActivationType,
@@ -277,6 +280,7 @@ public class UnfinalizedDose {
         estimatedEndDate = startDate.addingTimeInterval(duration)
         self.insulinType = insulinType
         automatic = activationType.isAutomatic
+        self.doseId = doseId
 
         var state = State()
         state.confirmation = confirmation
@@ -290,9 +294,11 @@ public class UnfinalizedDose {
         estimatedEndDate = startDate
         self.insulinType = insulinType
         automatic = false
+        doseId = nil
     }
 
     public init(
+        doseId: UUID?,
         tempRate: Double,
         duration: TimeInterval,
         insulinType: InsulinType?,
@@ -306,6 +312,7 @@ public class UnfinalizedDose {
         self.insulinType = insulinType
         estimatedEndDate = startDate.addingTimeInterval(duration)
         self.automatic = automatic
+        self.doseId = doseId
 
         var state = State()
         state.confirmation = confirmation
@@ -319,6 +326,7 @@ public class UnfinalizedDose {
         estimatedEndDate = startDate
         automatic = false // OSAID does not use suspend function
         insulinType = nil
+        doseId = nil
     }
 
     public init(resumeStartTime: Date, insulinType: InsulinType?) {
@@ -328,6 +336,7 @@ public class UnfinalizedDose {
         estimatedEndDate = startDate
         self.insulinType = insulinType
         automatic = false // OSAID does not use resume function
+        doseId = nil
     }
 
     public init?(rawValue: RawValue) {
@@ -382,6 +391,9 @@ public class UnfinalizedDose {
             logger.warning("Couldn't convert automatic")
             return nil
         }
+
+        // Absent for a dose written by a driver without it; "decisionId" is its earlier name
+        doseId = ((rawValue["doseId"] ?? rawValue["decisionId"]) as? String).flatMap(UUID.init(uuidString:))
 
         // Everything below is optional, and absent for every dose written before it was kept - not a decode failure
         state.pumpStartTime = rawValue["pumpStartTime"] as? Date
@@ -453,6 +465,7 @@ public class UnfinalizedDose {
         raw["deliveredUnits"] = state.deliveredUnits
         raw["insulinType"] = insulinType?.rawValue
         raw["automatic"] = automatic
+        raw["doseId"] = doseId?.uuidString
         raw["pumpStartTime"] = state.pumpStartTime
         raw["finishReason"] = state.finishReason?.rawValue
         raw["finishedAt"] = state.finishedAt
@@ -927,6 +940,7 @@ public class UnfinalizedDose {
                 startDate: startDate,
                 value: roundBasalRate(value),
                 unit: .unitsPerHour,
+                doseId: doseId,
                 insulinType: insulinType
             )
 
@@ -1122,6 +1136,7 @@ public class UnfinalizedDose {
             endDate: endDate,
             value: value.rounded(toPlaces: 2),
             unit: .units,
+            doseId: doseId,
             deliveredUnits: deliveredUnits?.rounded(toPlaces: 2),
             insulinType: insulinType,
             automatic: automatic,
@@ -1136,6 +1151,7 @@ public class UnfinalizedDose {
             endDate: endDate,
             value: value,
             unit: .unitsPerHour,
+            doseId: doseId,
             // whole 0.05 U steps either way, without the floating point tail of `steps * 0.05`
             deliveredUnits: deliveredUnits?.rounded(toPlaces: 2),
             insulinType: insulinType,

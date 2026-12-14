@@ -392,6 +392,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
     func testCompletionNamingARecordBeforeTheNextOnesAnswerIsLeftToACancelledUnansweredOne() throws {
         runTinyBolusSetup()
         let cancelled = UnfinalizedDose(
+            doseId: nil,
             units: 1,
             duration: 40,
             activationType: .manualNoRecommendation,
@@ -650,9 +651,9 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
     /// settled as the state is read back - what is not known not claimed. A final dose is not noted.
     func testUncertainDeliveriesLeftUnsettledAreSettledAsTheStateIsReadBack() throws {
         runTinyBolusSetup()
-        let finalized = UnfinalizedDose(units: 1, duration: 40, activationType: .automatic, insulinType: nil, startDate: Date.now.addingTimeInterval(-600))
+        let finalized = UnfinalizedDose(doseId: nil, units: 1, duration: 40, activationType: .automatic, insulinType: nil, startDate: Date.now.addingTimeInterval(-600))
         finalized.noteCommand(sentAt: finalized.startDate, uptime: nil, sequence: 936)
-        let gone = UnfinalizedDose(units: 2, duration: 80, activationType: .automatic, insulinType: nil, startDate: Date.now.addingTimeInterval(-300))
+        let gone = UnfinalizedDose(doseId: nil, units: 2, duration: 80, activationType: .automatic, insulinType: nil, startDate: Date.now.addingTimeInterval(-300))
         gone.noteCommand(sentAt: gone.startDate, uptime: nil, sequence: 936)
         pumpManager.withDoseReportLock {
             pumpManager.noteUncertainDelivery(.bolus, .endNotSeen, of: finalized)
@@ -669,7 +670,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(phases, [.settled(.final), .settled(.untracked)])
         XCTAssertEqual(readBack.uncertainDeliveries.first?.delivered ?? 0, 0.5, accuracy: 0.001)
 
-        let late = UnfinalizedDose(units: 3, duration: 120, activationType: .automatic, insulinType: nil, startDate: Date.now)
+        let late = UnfinalizedDose(doseId: nil, units: 3, duration: 120, activationType: .automatic, insulinType: nil, startDate: Date.now)
         late.finish(.completionNotSeen, endedAt: nil)
         XCTAssertTrue(late.finalize(deliveredUnits: 3, endDate: nil))
         pumpManager.withDoseReportLock {
@@ -683,6 +684,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
     func testUncertainDeliveriesAreSavedClearedAndCapped() {
         runTinyBolusSetup()
         let settled = UnfinalizedDose(
+            doseId: nil,
             units: 1,
             duration: 40,
             activationType: .automatic,
@@ -691,6 +693,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
         )
         settled.noteCommand(sentAt: settled.startDate, uptime: nil, sequence: 936)
         let pending = UnfinalizedDose(
+            doseId: nil,
             units: 2,
             duration: 80,
             activationType: .automatic,
@@ -723,6 +726,7 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
 
         for index in 0 ..< MedtrumPumpManager.uncertainDeliveriesKept + 5 {
             let dose = UnfinalizedDose(
+                doseId: nil,
                 units: 1,
                 duration: 40,
                 activationType: .automatic,
@@ -1198,6 +1202,61 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
         assertOneFinal(of: started)
         XCTAssertEqual(finals(of: started).last?.deliveredUnits ?? 0, 1.5, accuracy: 0.001, "what its record said")
         XCTAssertTrue(delegate.logEntries.contains { $0.message.contains("finalizing it with it, by its number") })
+    }
+
+    /// The host holds the batch with the bolus's final; a batch put together meanwhile goes out once that one is stored,
+    /// without the final: handed over once
+    func testFinalStoredWhileALaterBatchWaitsIsHandedOverOnce() {
+        let held = holdTheFinalOfACompletedBolusAndPutABatchTogether()
+
+        delegate.batchReply = .acknowledge
+        delegate.releaseHeldBatches()
+        settle()
+
+        XCTAssertEqual(delegate.batches.count, held.batch + 2)
+        XCTAssertEqual(finals(of: held.started).count, 1, "once")
+        XCTAssertTrue(pumpManager.state.awaitingRecord.isEmpty, "stored")
+    }
+
+    /// The same, the held batch not stored: the batch put together meanwhile carries the final, and once it is stored
+    /// the final is done with
+    func testFinalOfABatchTheHostCouldNotStoreGoesOutWithTheBatchPutTogetherMeanwhile() {
+        let held = holdTheFinalOfACompletedBolusAndPutABatchTogether()
+
+        delegate.batchReply = .acknowledge
+        delegate.releaseHeldBatches(error: NSError(domain: "host", code: 1))
+        settle()
+
+        XCTAssertEqual(delegate.batches.count, held.batch + 2)
+        XCTAssertFalse(delegate.batches[held.batch].stored)
+        let later = delegate.batches[held.batch + 1]
+        XCTAssertTrue(later.stored)
+        XCTAssertTrue(
+            later.events.contains { $0.dose?.syncIdentifier == held.started?.syncIdentifier && $0.dose?.isMutable == false },
+            "not lost"
+        )
+        XCTAssertTrue(pumpManager.state.awaitingRecord.isEmpty, "stored with it")
+    }
+
+    /// A completed bolus finalized by its record, the host holding the batch with its final; another batch put together
+    /// while it is held. Returns the bolus's first report and the held batch's index.
+    private func holdTheFinalOfACompletedBolusAndPutABatchTogether() -> (started: DoseEntry?, batch: Int) {
+        let started = completeAnsweredBolus()
+        delegate.batchReply = .hold
+        link.script(
+            CommandType.GET_RECORD,
+            PatchBytes.bolusRecord(sequence: 123, patchId: 236, start: Date.fromMedtrumSeconds(0x17A8_8697), amount: 2.0, delivered: 2.0)
+        )
+        syncRecords()
+        XCTAssertTrue(delegate.holdsBatch(of: pumpManager))
+        let batch = delegate.batches.count - 1
+        XCTAssertEqual(finals(of: started).count, 1, "in the held batch")
+
+        pumpManager.emitPumpEvents([])
+        settle()
+        XCTAssertEqual(delegate.batches.count, batch + 1, "the later batch waits on the held one")
+        XCTAssertEqual(pumpManager.state.awaitingRecord.count, 1, "the final not confirmed yet")
+        return (started, batch)
     }
 
     /// Device 2026-10-22 13:52: the patch wrote a low-reservoir alarm as the bolus ran, under the number its answer

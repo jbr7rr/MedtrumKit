@@ -595,7 +595,7 @@ public extension MedtrumPumpManager {
     private func retractExpiryAlert() {
         let identifier = MedtrumAlert.patchExpiredNotification(after: 0).alert.identifier
         pumpDelegate.notify { delegate in
-            delegate?.retractAlert(identifier: identifier)
+            await delegate?.retractAlert(identifier: identifier)
         }
     }
 

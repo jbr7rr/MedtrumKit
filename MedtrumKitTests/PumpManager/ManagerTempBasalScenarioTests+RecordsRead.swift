@@ -33,10 +33,9 @@ extension ManagerTempBasalScenarioTests {
 
         let host = FakePumpManagerDelegate()
         let restarted = MedtrumPumpManager(state: restored, link: FakeMedtrumLink())
-        restarted.delegateQueue = host.queue
         restarted.pumpManagerDelegate = host
         restarted.emitPumpEvents([])
-        host.queue.sync {}
+        drainHost(restarted, host: host)
 
         let events = try XCTUnwrap(host.batches.first?.events.compactMap(\.dose))
         XCTAssertEqual(events.map(\.unitsPerHour), [1.2, 0.7])
@@ -79,7 +78,7 @@ extension ManagerTempBasalScenarioTests {
 
         let bolusDone = expectation(description: "enactBolus")
         link.script(CommandType.GET_RECORD, .fragments(PatchBytes.otherRecord(type: 10, sequence: 131, patchId: 236))) { [unowned self] in
-            pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { _ in bolusDone.fulfill() }
+            pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { _ in bolusDone.fulfill() }
             // The time a device gives it to go out
             giveTime { self.link.writtenCommands.contains(CommandType.SET_BOLUS) }
         }
@@ -105,7 +104,7 @@ extension ManagerTempBasalScenarioTests {
         let bolusDone = expectation(description: "enactBolus")
         let bolusDuringRead = Locked(false)
         link.script(CommandType.GET_RECORD, .fragments(PatchBytes.otherRecord(type: 10, sequence: 131, patchId: 236))) { [unowned self] in
-            pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { _ in bolusDone.fulfill() }
+            pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { _ in bolusDone.fulfill() }
             bolusDuringRead.value = giveTime { self.link.writtenCommands.contains(CommandType.SET_BOLUS) }
         }
         syncRecords()
@@ -577,7 +576,7 @@ extension ManagerTempBasalScenarioTests {
         let tempBasalDone = expectation(description: "enactTempBasal")
         let tempBasalResult = Locked<PumpManagerError?>(nil)
         link.script(CommandType.SET_BOLUS, .fragments(["0f13280000007b00ec009786a8178900"])) { [unowned self] in
-            pumpManager.enactTempBasal(unitsPerHour: 0.5, for: 30 * Self.minute) { error in
+            pumpManager.enactTempBasal(doseId: UUID(), unitsPerHour: 0.5, for: 30 * Self.minute) { error in
                 tempBasalResult.value = error
                 tempBasalDone.fulfill()
             }
@@ -942,6 +941,8 @@ extension ManagerTempBasalScenarioTests {
             delegate.logEntries.filter { $0.message.contains("Reporting again what the host has yet to confirm storing") }.count
         }
 
+        // The host returns from a batch once it is stored: the second batch is put together while the first awaits its
+        // answer, and reaches the host - and the log entries with it - only once the first is answered
         delegate.batchReply = .hold
         link.script(CommandType.GET_RECORD, recordOfOurTempBasal(delivered: 0.35))
         link.notify(haltNotification(.suspended, at: Self.ourEnd, newestRecord: 131))
@@ -949,19 +950,26 @@ extension ManagerTempBasalScenarioTests {
         pumpManager.emitPumpEvents([])
         settle()
 
-        XCTAssertEqual(delegate.batches.count, 2)
-        XCTAssertTrue(delegate.batches.allSatisfy { $0.events.contains { $0.dose?.type == .suspend } })
-        XCTAssertEqual(resent(), 0, "warned of while its batch awaited its answer")
+        XCTAssertEqual(delegate.batches.count, 1, "the second batch waits on the first")
 
+        // The first not stored: the second - put together while the first awaited its answer - arrives, and is held
         delegate.releaseHeldBatches(error: NSError(domain: "host", code: 1))
         settle()
+        XCTAssertEqual(delegate.batches.count, 2)
+        // The second batch's log entries reached the host ahead of it
+        XCTAssertEqual(resent(), 0, "warned of while its batch awaited its answer")
         pumpManager.emitPumpEvents([])
         settle()
 
-        XCTAssertEqual(delegate.batches.last?.events.contains { $0.dose?.type == .suspend }, true)
-        XCTAssertEqual(resent(), 1)
+        delegate.batchReply = .acknowledge
         delegate.releaseHeldBatches()
         settle()
+
+        XCTAssertEqual(delegate.batches.count, 3)
+        XCTAssertTrue(delegate.batches.allSatisfy { $0.events.contains { $0.dose?.type == .suspend } })
+        // The second batch carried it again as a matter of course; only the third, put together after the first was
+        // not stored, is warned of
+        XCTAssertEqual(resent(), 1)
     }
 
     /// Killed during the read, restarted a day later: the temp basal's final from our estimate is fixed only now, and
