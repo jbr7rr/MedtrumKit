@@ -2,14 +2,11 @@
 import LoopKit
 import XCTest
 
-/// GET_RECORD parsing (test vectors from AndroidAPS `GetRecordPacketTest`), the record cursor, the fallback for doses
-/// whose record never turns up, and the patch-clock rules records are matched by
 final class PatchRecordTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_694_631_000)
 
     // MARK: - Parsing
 
-    /// The AndroidAPS vectors are signed bytes and end in the CRC, which `decode` strips
     private func parse(_ bytes: [Int]) -> GetRecordResponse {
         let packet = GetRecordPacket(recordIndex: 0, patchId: 0)
         packet.totalData = Data(bytes.dropLast().map { UInt8(bitPattern: Int8($0)) })
@@ -148,7 +145,6 @@ final class PatchRecordTests: XCTestCase {
     }
 
     func testRecordTooShortForItsType() {
-        // the header of the absolute temp basal, and 10 of its 16 payload bytes
         let packet = GetRecordPacket(recordIndex: 0, patchId: 0)
         packet.totalData = Data(absoluteTempVector.prefix(28).map { UInt8(bitPattern: Int8($0)) })
 
@@ -179,7 +175,6 @@ final class PatchRecordTests: XCTestCase {
     }
 
     func testStaleRecordNumberDoesNotHoldTheCursorBack() {
-        // record 30 answered with what is still in its slot - an older record - must not be asked for forever
         XCTAssertEqual(RecordSyncer.cursorAfterReading(reported: 29, requested: 30, current: 40), 30)
         XCTAssertEqual(RecordSyncer.cursorAfterReading(reported: 3, requested: 30, current: 40), 30)
     }
@@ -205,8 +200,6 @@ final class PatchRecordTests: XCTestCase {
         ))
     }
 
-    /// The dry-outs' records: 11-03 #2043 and 10-30 #1704 claim a step or more over rate × duration, 10-26 #1641 only
-    /// its rounding
     func testEmptyStopOvercountIsToldOfOnlyAStepOrMoreOverRateTimesDuration() throws {
         let overcount = try XCTUnwrap(RecordSyncer.emptyStopOvercount(of: tempBasalRecord(minutes: 1.5, rate: 0.35, delivered: 0.1)))
         XCTAssertTrue(overcount.contains("claiming 0.10U"), overcount)
@@ -237,7 +230,6 @@ final class PatchRecordTests: XCTestCase {
     // MARK: - Patch clock
 
     func testPatchLocalMidnightIsCrossedOnlyStrictlyInside() {
-        // 2026-08-02 00:00:00 at UTC+2, on the patch clock
         let midnight = Date.fromMedtrumSeconds(397_087_200)
         let offset: TimeInterval = 2 * 3600
 
@@ -250,7 +242,6 @@ final class PatchRecordTests: XCTestCase {
         XCTAssertFalse(MedtrumPumpManager.crossesPatchMidnight(
             from: midnight, to: midnight.addingTimeInterval(3600), utcOffset: offset
         ))
-        // The same moment is not midnight in another zone
         XCTAssertFalse(MedtrumPumpManager.crossesPatchMidnight(
             from: midnight.addingTimeInterval(-435), to: midnight.addingTimeInterval(462), utcOffset: 0
         ))
@@ -274,7 +265,6 @@ final class PatchRecordTests: XCTestCase {
         XCTAssertEqual(response.patchId, 236)
         XCTAssertEqual(response.startTime, Date.fromMedtrumSeconds(397_084_665))
 
-        // A short answer is still an answer: the bolus is not failed over what it says of its record
         let short = SetBolusPacket(bolusAmount: 0.05)
         short.totalData = Data(hex: "0713430000001c")!
         XCTAssertNil(short.parseResponse().recordSequence)

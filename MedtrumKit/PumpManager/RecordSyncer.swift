@@ -1,17 +1,6 @@
 import Foundation
 import LoopKit
 
-/// Reads the patch's own event log, and finalizes the doses waiting on it.
-///
-/// The patch writes a numbered record when a delivery event ends - a bolus, a basal segment - with what it really
-/// delivered. A finished bolus stays mutable for the host (`MedtrumPumpState.awaitingRecord`) until its record has been
-/// read here and finalizes it (`MedtrumPumpManager.reconcile`) - or until a fallback gives up on it. So does a temp basal
-/// ended back to back with the next (`MedtrumPumpManager.openTempBasalEnds`). Any other temp basal's records are read as
-/// it ends, and finalize it then (`finishTempBasalEnd`).
-///
-/// Reads block on BLE writes, so this must not run on the main queue or the central manager's queue. It never reads
-/// while a bolus is running or a command is in flight, and stops between records when one starts: they share the link.
-/// Each record is read holding the manager's command lock, never waiting for it (`withCommandLockIfFree`).
 enum RecordSyncer {
     static let logger = MedtrumLogger(category: "RecordSyncer")
 
@@ -29,7 +18,6 @@ enum RecordSyncer {
         /// (`MedtrumPumpManager.openTempBasalEnds`)
         case tempBasalEnds = "temp basal ends"
 
-        /// One run reads at most this many records and leaves the rest to the next, so a backlog can't hold the link
         var maxRecords: Int {
             switch self {
             case .loopSync:
@@ -67,7 +55,6 @@ enum RecordSyncer {
     private struct RunState {
         var isRunning = false
         var lastAwaitingDosesRun = Date.distantPast
-        /// A heartbeat turned away since that run was told of: every one after it is not
         var throttledLogged = false
     }
 
@@ -80,13 +67,10 @@ enum RecordSyncer {
 
     private static let runState = Locked(RunState())
 
-    /// For tests: the run state is global rather than per manager, so a sync one test left running would otherwise turn
-    /// away the next test's
     static func resetForTesting() {
         runState.value = RunState()
     }
 
-    /// For tests: `body` runs as a sync run would, holding the single flight
     static func whileRunningForTesting(_ body: () -> Void) {
         guard begin(nil) == .began else {
             preconditionFailure("A record sync is running already")
@@ -95,7 +79,6 @@ enum RecordSyncer {
         body()
     }
 
-    /// Single flight, and throttled for the heartbeat trigger
     private static func begin(_ trigger: Trigger?) -> Begin {
         let now = Date.now
         var outcome = Begin.running
@@ -122,7 +105,6 @@ enum RecordSyncer {
         return outcome
     }
 
-    /// Waits out a run in progress rather than skipping it: it yields between two records to the command this runs for
     static func beginWaiting(_ trigger: Trigger?, timeout: TimeInterval) -> Bool {
         let deadline = Date.now.addingTimeInterval(timeout)
 
@@ -140,16 +122,11 @@ enum RecordSyncer {
         runState.mutate { $0.isRunning = false }
     }
 
-    /// A run holds the single flight: a sync, a temp basal's end being read - the history's fill gives way to it
-    /// (`MedtrumPumpManager.readMissingRecords`)
     static var isRunning: Bool {
         runState.value.isRunning
     }
 
-    /// Reads the records the patch has written since the last call - up to `through` at most - and finalizes the doses
-    /// they match - then, whether it could read or not, the doses that have waited for theirs long enough.
     static func syncRecords(pumpManager: MedtrumPumpManager, trigger: Trigger = .fullSync, through: Int? = nil) {
-        // Needs neither the link nor a patch: the host has yet to confirm finals of earlier doses
         pumpManager.resendUnacknowledgedFinalsIfDue()
 
         let state = pumpManager.state
@@ -165,7 +142,6 @@ enum RecordSyncer {
             logger.debug("Record sync already running, skipping (\(trigger.rawValue))")
             return
         case let .throttled(firstSince):
-            // Heartbeats come every few seconds: told once until the next run
             if firstSince {
                 logger.debug("Record sync ran moments ago, skipping (\(trigger.rawValue)) for up to \(Int(awaitingDosesInterval)) s")
             }
@@ -176,31 +152,22 @@ enum RecordSyncer {
         let syncedBefore = state.syncedSequenceNumber
         let currentBefore = state.currentSequenceNumber
 
-        // A bolus record is only written once the bolus is over, and while it runs the link belongs to its
-        // notifications - and to a cancel. The before-stop read runs inside the stop command.
         if state.bolusDose != nil {
             logger.debug("Not reading records (\(trigger.rawValue)): a bolus is running")
         } else if trigger != .beforeStop, pumpManager.isCommandActive {
             logger.debug("Not reading records (\(trigger.rawValue)): a command is in flight")
-            // Turned away, it read nothing: no run of the cooldown's - a bolus's command, its answer naming the record,
-            // would have the dose wait a minute for it. The next heartbeat tries again.
             if trigger == .awaitingDoses {
                 runState.mutate { $0.lastAwaitingDosesRun = .distantPast }
             }
         } else if trigger != .beforeStop, let ending = pumpManager.pendingTempBasalEnd, ending.awaitsRecord {
-            // Its record unnamed, and maybe among those to read - read here, behind the cursor, it would make no final of
-            // it. Read once a status names it, `tempBasalEndRecordWait` at most. Not before the stop: the last chance,
-            // and the session's end takes it out from our estimate anyway.
             logger.info(
                 "Not reading records (\(trigger.rawValue)): the temp basal of \(ending.dose.startDate) waits for a status to " +
                     "name its record"
             )
-            // Turned away, it read nothing: no run of the cooldown's, as for a command in flight
             if trigger == .awaitingDoses {
                 runState.mutate { $0.lastAwaitingDosesRun = .distantPast }
             }
         } else {
-            // A temp basal that ended has its records read first: read here, they would make no final of it
             _ = pumpManager.withCommandLockIfFree {
                 finishTempBasalEndInFlight(pumpManager: pumpManager, until: pumpManager.now().addingTimeInterval(
                     MedtrumPumpManager.tempBasalEndReadBudget
@@ -208,20 +175,11 @@ enum RecordSyncer {
             }
             let failed = readNewRecords(pumpManager: pumpManager, trigger: trigger, through: through)
 
-            // Read up to the temp basals' last records - matched as theirs no further. A bolus's after them, the loop's
-            // right behind the temp basal, is read on now, as a heartbeat's sync would: one would come a minute later at
-            // the earliest (`awaitingDosesInterval`), its final with it. Each record asked for once, as up to there: a
-            // manual bolus right behind waits no longer for one.
             if trigger == .tempBasalEnds, let through, state.syncedSequenceNumber >= through, pumpManager.awaitsRecordsWritten {
                 logger.info("Reading on past record \(through), for the doses waiting on theirs")
                 readNewRecords(pumpManager: pumpManager, trigger: .tempBasalEnds, through: nil)
             }
 
-            // A bolus's answer named its record past the newest the patch had told of as this run began - its completion
-            // came with the record before it, the heartbeat naming its own a moment later (device 2026-10-20 00:52:56):
-            // unread, it is no run of the cooldown's, and the next heartbeat reads it, not one a minute later. So for a
-            // run stopped short of it by a command taking the link, or by the run's cap: not one stopped by a read
-            // failing - that waits for the cooldown.
             if trigger == .awaitingDoses, !failed, let named = pumpManager.newestRecordNamedForAwaitingDose,
                named > currentBefore, named > state.syncedSequenceNumber
             {
@@ -230,22 +188,16 @@ enum RecordSyncer {
             }
         }
 
-        // What this run read, in its patch's history file: one write a run
         pumpManager.recordHistory?.commit()
 
-        // Needs no link, so it runs either way - read through the newest, the last skipped: the record kept from the
-        // backlog for the bolus the released driver had in flight may be its own now
         pumpManager.settleReleasedBolusBacklogRecord()
         let settled = pumpManager.finalizeOverdueAwaitingDoses()
 
-        // Each final was handed to the host as its record was read, before the cursor moved past it
         if state.syncedSequenceNumber != syncedBefore || settled > 0 {
             pumpManager.notifyStateDidChange()
         }
     }
 
-    /// The doses that have waited for their record long enough, finalized without reading any - for a patch out of
-    /// reach. Not while a record sync runs: that one does this once it has read what it could.
     static func finalizeOverdueDosesUnread(pumpManager: MedtrumPumpManager) {
         guard begin(nil) == .began else {
             logger.debug("Record sync running, leaving the doses waiting on their record to it")
@@ -258,9 +210,6 @@ enum RecordSyncer {
         }
     }
 
-    /// Reads forward from the cursor, reconciling each record. AndroidAPS's policy: a lost link or a timeout ends the
-    /// run, the record is read again next time; an unreadable record is asked for once more and then skipped; two
-    /// skipped in a row end the run. Returns whether the run ended so - on a read failing.
     @discardableResult private static func readNewRecords(pumpManager: MedtrumPumpManager, trigger: Trigger, through: Int?) -> Bool {
         let state = pumpManager.state
         let current = state.currentSequenceNumber
@@ -271,11 +220,6 @@ enum RecordSyncer {
             return false
         }
 
-        // `currentSequenceNumber` is the last record the patch has *written*, and it is complete: a
-        // record is written when the event it describes finishes, and numbered in write order. The
-        // segment currently running has no record at all until it ends, which is why record numbers are
-        // not ordered by start time - a bolus that finishes during a temp basal is written, and
-        // numbered, before the temp basal it ran inside.
         if state.syncedSequenceNumber == 0, current > initialBacklog {
             logger.info("First sync of this patch at sequence \(current), starting from the last \(initialBacklog) records")
             state.syncedSequenceNumber = current - initialBacklog
@@ -300,18 +244,15 @@ enum RecordSyncer {
         var badInARow = 0
 
         for sequence in synced + 1 ... last {
-            // They share the link: whatever is left is read next time
             if trigger != .beforeStop, pumpManager.isCommandActive || state.bolusDose != nil {
                 logger.info("Stopping at record \(sequence), a command needs the link")
                 return false
             }
 
-            // The cursor can run ahead of this loop, following a record that came back with a later number
             guard sequence > state.syncedSequenceNumber else {
                 continue
             }
 
-            // The session ended meanwhile: its records are moot
             guard state.patchId == patchId else {
                 logger.warning("The patch session changed during the record sync, stopping")
                 return false
@@ -319,13 +260,10 @@ enum RecordSyncer {
 
             store.setStatus(.syncing(sequence: sequence, upTo: last))
 
-            // Not while a command holds the link, nor once one has started meanwhile
             let result = pumpManager.withCommandLockIfFree { () -> ReadResult? in
                 guard trigger == .beforeStop || !pumpManager.isCommandActive else {
                     return nil
                 }
-                // Right after a command, the loop's bolus right behind it: a record may hold it up no longer than as a temp
-                // basal ends, asked for once
                 guard trigger != .tempBasalEnds else {
                     return readOnce(sequence, patchId: patchId, pumpManager: pumpManager, timeout: MedtrumPumpManager.tempBasalEndRecordTimeout)
                 }
@@ -333,14 +271,12 @@ enum RecordSyncer {
             }
             guard let result = result ?? nil else {
                 logger.info("Stopping at record \(sequence), a command holds the link")
-                // Turned away, it read nothing more: no run of the cooldown's, as for a command in flight
                 if trigger == .awaitingDoses {
                     runState.mutate { $0.lastAwaitingDosesRun = .distantPast }
                 }
                 return false
             }
 
-            // The session ended while it was read - a base reset, a stop: not this session's to keep
             guard state.patchId == patchId else {
                 logger.warning("The patch session changed while record \(sequence) was read, stopping")
                 return false
@@ -353,7 +289,6 @@ enum RecordSyncer {
                 return true
 
             case let .bad(problem) where trigger == .tempBasalEnds:
-                // Asked for once only: the next sync asks again, and skips it if it has to
                 logger.warning("Stopping at record \(sequence), unreadable: \(problem)")
                 store.setStatus(.failed("Record \(sequence): \(problem)"))
                 return true
@@ -363,8 +298,6 @@ enum RecordSyncer {
                 logger.error("Skipping record \(sequence), unreadable twice (\(badInARow) in a row): \(problem)")
                 store.setStatus(.failed("Record \(sequence): \(problem)"))
                 pumpManager.noteSkippedRecord(sequence)
-                // Given up on: a temp basal ended open that it would have finished goes final without it, before the
-                // cursor moves past it
                 pumpManager.settleOpenTempBasalEndsRead(through: sequence)
                 state.syncedSequenceNumber = max(state.syncedSequenceNumber, sequence)
 
@@ -386,8 +319,6 @@ enum RecordSyncer {
         return false
     }
 
-    /// Reconciles a record read off the patch - unless it was applied already (`outcome`) - stores it for the debug
-    /// screen, and moves the cursor past it - after what it finalizes has been handed to the host
     static func apply(
         _ response: GetRecordResponse,
         requested: Int,
@@ -397,7 +328,6 @@ enum RecordSyncer {
         outcome applied: String? = nil
     ) {
         let isOurs = isSamePatch(response.patchId, patchId.toUInt64())
-        // Another kind's at a bolus's answered number - a temp basal's it settled as it ended among them
         if isOurs {
             pumpManager.noteAnsweredBolusRecordTaken(by: response)
         }
@@ -410,11 +340,9 @@ enum RecordSyncer {
             patchUTCOffset: pumpManager.state.patchUTCOffset,
             to: pumpManager.recordStore
         )
-        // Kept in the patch's history file - another patch's record is not of this one's history
         if isOurs {
             pumpManager.recordHistory?.append(response, patchId: patchId.toUInt64(), outcome: outcome)
         }
-        // A bolus whose command went unanswered keeps track of the records read in order since it went out
         pumpManager.noteRecordRead(response.sequence, requested: requested, isOurs: isOurs)
 
         let next = cursorAfterReading(reported: response.sequence, requested: requested, current: current)
@@ -426,12 +354,8 @@ enum RecordSyncer {
         guard state.patchId == patchId else {
             return
         }
-        // A temp basal ended open whose last record this is, or one before, and that it did not finish, goes final
-        // without it - see `MedtrumPumpManager.openTempBasalEnds`
         pumpManager.settleOpenTempBasalEndsRead(through: next)
         state.syncedSequenceNumber = max(state.syncedSequenceNumber, next)
-        // Read through the newest: the record kept from the backlog for the bolus the released driver had in flight may
-        // be its own now
         pumpManager.settleReleasedBolusBacklogRecord()
     }
 
@@ -443,7 +367,6 @@ enum RecordSyncer {
         case linkLost(MedtrumWriteError)
     }
 
-    /// One record, asked for once more if it comes back unreadable
     private static func read(_ sequence: Int, patchId: Data, pumpManager: MedtrumPumpManager) -> ReadResult {
         var result = ReadResult.bad("not read")
 
@@ -505,34 +428,26 @@ enum RecordSyncer {
         }
     }
 
-    /// Whether a record's patch id is that of `patchId`. A record carries only the low two bytes of it.
     static func isSamePatch(_ recordPatchId: UInt64, _ patchId: UInt64) -> Bool {
         recordPatchId & 0xFFFF == patchId & 0xFFFF
     }
 
-    /// Where the cursor goes after reading record `requested`: on to the number the record carries if that is further
-    /// on - the same trick AndroidAPS uses - but never short of `requested`. A record answered with a lower number (a
-    /// stale slot) or one out of range must not hold it back, or the same record is read forever.
     static func cursorAfterReading(reported: Int, requested: Int, current: Int) -> Int {
         reported > requested && reported <= max(current, requested) ? reported : requested
     }
 
     // MARK: - Matching
 
-    /// Amounts compared in the patch's 0.05 U steps
     static func steps(_ units: Double) -> Int {
         Int((units / 0.05).rounded())
     }
 
-    /// Whether the response to SetTempBasal describes the temp basal it set, at `rate`: only then is the patch running
-    /// what we asked for, and its start the patch's start of it
     static func isCommandedTempBasal(_ response: SetTempBasalResponse, rate: Double) -> Bool {
         response.basalType == .ABSOLUTE_TEMP && steps(response.basalValue) == steps(rate)
     }
 
     // MARK: - Fallback
 
-    /// Why a dose waiting on its record is given up on
     enum FallbackRule: Equatable {
         /// Every record the patch told of after the dose ended was read, a while after it ended, and none was its
         case noRecord
@@ -549,9 +464,6 @@ enum RecordSyncer {
         }
     }
 
-    /// Which rule gives up on a dose waiting on its record since `since` - when it ended - nil if none does: caught up
-    /// (the cursor at the newest record the patch told of after `since`, see `MedtrumPumpManager.isCaughtUp`) and
-    /// `awaitingRecordTimeout`, or `awaitingRecordMaximumWait` whatever is left to read
     static func fallbackRule(since: Date, caughtUp: Bool, now: Date) -> FallbackRule? {
         let waited = now.timeIntervalSince(since)
 

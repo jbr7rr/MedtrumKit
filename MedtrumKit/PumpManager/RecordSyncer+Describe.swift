@@ -42,11 +42,6 @@ extension RecordSyncer {
         ))
     }
 
-    /// The patch keeps the time zone it was given - at activation, or a time sync - which a DST change since does not
-    /// move: its TDD and daily snapshot fall on its midnight. A record's zone is compared with the one we last set on the
-    /// patch - `patchUTCOffset`, what patch-midnight splits go by (`MedtrumPumpManager.crossesPatchMidnight`) - or, with
-    /// none known, the one we would set: the phone's, as `SetTimeZonePacket` sends it (past UTC+12 a day less). Told of
-    /// in the log only. Nil if `record` has no time zone, or it is that one. Offsets are east of UTC.
     static func timeZoneMismatch(of record: PumpRecord, patchUTCOffset: TimeInterval?, phoneOffset: TimeInterval) -> String? {
         let offset: Int
         switch record {
@@ -71,9 +66,6 @@ extension RecordSyncer {
         return "the record's time-zone offset is \(offsetText(offset)), \(set), \(phoneText)"
     }
 
-    /// A temp basal's record ended on an empty reservoir claims more than its rate over its duration, in 0.05 U steps:
-    /// seen on dry-outs (0.10 U for 0.35 U/h over 1.5 min), the reservoir's drop short of it. Told of in the log only, as
-    /// evidence: the record is taken as it is. Nil for any other record.
     static func emptyStopOvercount(of record: PumpRecord) -> String? {
         guard case let .basal(basal) = record, basal.type.isTempBasal(), basal.endReason == .STOP_EMPTY else {
             return nil
@@ -88,13 +80,10 @@ extension RecordSyncer {
             "\(units(basal.rate))/h × \(minutes(basal.duration)) = \(String(format: "%.3fU", byRate)) - taken as it is"
     }
 
-    /// An offset as "120 min (UTC+2)"
     private static func offsetText(_ offset: Int) -> String {
         "\(offset) min (\(utcOffset(offset)))"
     }
 
-    /// Flattens a record into what both the log and the debug screen want: what kind it is, its fields as one line,
-    /// what an event record is in words, and when the patch says it happened.
     static func describe(_ record: PumpRecord) -> (kind: String, summary: String, label: String?, eventDate: Date?) {
         switch record {
         case let .bolus(bolus):
@@ -196,13 +185,11 @@ extension RecordSyncer {
         }
     }
 
-    /// An alarm in words, with the patch's age: how far into its life the patch raised it
     private static func label(of alarm: AlarmRecord) -> String {
         let name = alarm.name.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Alarm bit \(alarm.bit)"
         return name + String(format: " · patch age %.1f h", Double(alarm.patchAge) / 3600)
     }
 
-    /// Minutes east of UTC as "UTC+2", "UTC-3:30"
     static func utcOffset(_ minutes: Int) -> String {
         let sign = minutes < 0 ? "-" : "+"
         let hours = abs(minutes) / 60
@@ -210,7 +197,6 @@ extension RecordSyncer {
         return "UTC\(sign)\(hours)" + (rest == 0 ? "" : String(format: ":%02d", rest))
     }
 
-    /// Thousands grouped the English way, as the rest of the record screen is: "11,419"
     private static let groupedFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.locale = Locale(identifier: "en_US")

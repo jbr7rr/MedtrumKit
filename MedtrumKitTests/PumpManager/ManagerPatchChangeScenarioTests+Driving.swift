@@ -5,7 +5,6 @@ import XCTest
 extension ManagerPatchChangeScenarioTests {
     // MARK: Driving
 
-    /// No session, the new patch activated - its answer lost, the marker saved - and no status of it since
     func lostActivationAnswerState() -> MedtrumPumpState {
         let state = endedSessionState()
         state.pumpState = .primed
@@ -13,8 +12,6 @@ extension ManagerPatchChangeScenarioTests {
         return state
     }
 
-    /// A bolus of `units` sent `sentAgo` to the old patch by an earlier build, its command unanswered: the record
-    /// number known then the old patch's, 5, no patch noted with it
     func bolusOfTheEndedSession(
         units: Double,
         sentAgo: TimeInterval,
@@ -32,10 +29,6 @@ extension ManagerPatchChangeScenarioTests {
         return bolus
     }
 
-    /// The one bolus of the ended session in the state just taken up is final in full - nothing running, nothing waiting
-    /// on its record - the host not told yet. Told, and the user too, on the first status - the new patch's, starting its
-    /// session, its records numbered past the bolus's - and nothing more of it once they are read and the fallback is
-    /// past.
     func assertBolusLeftByTheEndedSessionFinalInFullAsTakenUp(
         units: Double,
         file: StaticString = #filePath,
@@ -58,7 +51,6 @@ extension ManagerPatchChangeScenarioTests {
         let final = try XCTUnwrap(reports(of: .bolus).first, file: file, line: line)
         XCTAssertEqual(assertOneFinal(of: final, file: file, line: line)?.deliveredUnits ?? 0, units, accuracy: 0.001, file: file, line: line)
 
-        // The new patch's records, past the number known as the bolus went out, read - then past the fallback
         advanceClock(by: 10 * Self.minute)
         for sequence in 1 ... 6 {
             link.script(CommandType.GET_RECORD, PatchBytes.otherRecord(type: 3, sequence: sequence, patchId: Self.newPatchId))
@@ -74,8 +66,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertNil(pumpManager.state.bolusDose, file: file, line: line)
     }
 
-    /// The old patch running a bolus of `units` of ours, answered as record 11, `reported` delivered so far. Returns it as
-    /// the host was first told of it.
     func runBolusOfOldPatch(units: Double, reported: Double) throws -> DoseEntry {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         let answer = UInt64(11).toData(length: 2) + Self.oldPatchId.toData(length: 2) + Date.now.toMedtrumSeconds()
@@ -87,15 +77,12 @@ extension ManagerPatchChangeScenarioTests {
         return try XCTUnwrap(reports(of: .bolus).first)
     }
 
-    /// What the loop's `ensureCurrentPumpData` hands back - nil if it never completes
     func loopSync() -> Date?? {
         completion(of: "ensureCurrentPumpData") { done in
             self.pumpManager.ensureCurrentPumpData(completion: done)
         }
     }
 
-    /// The old patch suspended since `since` - the host told so in a run before - its last status at `lastHeardAt`,
-    /// showing `state`
     func suspendedPatchState(since: Date, lastHeardAt: Date, showing state: PatchState) -> MedtrumPumpState {
         let patch = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50)
         patch.basalDose = UnfinalizedDose(suspendStartTime: since)
@@ -109,8 +96,6 @@ extension ManagerPatchChangeScenarioTests {
         return patch
     }
 
-    /// As oref0 pairs them, the suspend from `storedBefore` and those reported since: each with a resume of its own, none
-    /// left open - see `LoopOrderingChecker`, rule 7
     func assertEachSuspendResumedOnItsOwn(storedBefore: Date, file: StaticString = #filePath, line: UInt = #line) {
         let suspends = ([storedBefore] + reports(of: .suspend).map(\.startDate)).map(LoopOrderingChecker.stored)
         let resumes = reports(of: .resume).map(\.startDate).map(LoopOrderingChecker.stored)
@@ -121,7 +106,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(pairing.unpaired, [], file: file, line: line)
     }
 
-    /// What the deactivation leaves: no session, the old patch's suspend reported 3 min ago
     func endedSessionState() -> MedtrumPumpState {
         let state = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 0, reservoir: 0)
         let deactivatedAt = Date.now.addingTimeInterval(-3 * Self.minute)
@@ -165,7 +149,6 @@ extension ManagerPatchChangeScenarioTests {
         return false
     }
 
-    /// A deactivation whose StopPatch goes unanswered: it fails, the session still running
     func deactivateWithTheStopLost() -> Bool? {
         link.script(CommandType.STOP_PATCH, .timeout)
         let result: MedtrumDeactivatePatchResult? = completion(of: "deactivatePatch") { done in
@@ -182,8 +165,6 @@ extension ManagerPatchChangeScenarioTests {
         return false
     }
 
-    /// Since the session's end - from batch `after` on - the host was handed nothing but the session's `suspend` again: no
-    /// resume, no dose of the old patch. The suspend stays the latest suspend or resume, and the dose running.
     func assertNothingReportedOverTheSessionEnd(
         after batches: Int,
         suspend: DoseEntry,
@@ -204,7 +185,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(pumpManager.state.patchId, Data(), file: file, line: line)
     }
 
-    /// Activates the patch: with its answer, unless it is running already - then nothing is sent
     func activate() -> Bool? {
         if !pumpManager.state.pumpState.isRunning {
             scriptTimeSync()
@@ -213,7 +193,6 @@ extension ManagerPatchChangeScenarioTests {
         return runActivation()
     }
 
-    /// The patch activates, its answer lost
     func activateWithTheAnswerLost() -> Bool? {
         scriptTimeSync()
         link.script(CommandType.ACTIVATE, .timeout)
@@ -223,8 +202,6 @@ extension ManagerPatchChangeScenarioTests {
         return !result
     }
 
-    /// The same, sent by a build that kept no marker of it (`MedtrumPumpState.activationSentAt`), the app updated before
-    /// the statuses after it: a running patch's status starts no session on its own - only a retried activation does
     func activateWithTheAnswerLostByAnEarlierBuild() -> Bool? {
         let lost = activateWithTheAnswerLost()
         XCTAssertNotNil(pumpManager.state.activationSentAt)
@@ -247,7 +224,6 @@ extension ManagerPatchChangeScenarioTests {
         return false
     }
 
-    /// What the activation sends before it: the time, the time zone, then the patch time read back
     func scriptTimeSync() {
         link.script(CommandType.SET_TIME, PatchBytes.answer(command: CommandType.SET_TIME, body: Data()))
         link.script(CommandType.SET_TIME_ZONE, PatchBytes.answer(command: CommandType.SET_TIME_ZONE, body: Data()))
@@ -279,7 +255,6 @@ extension ManagerPatchChangeScenarioTests {
         }
     }
 
-    /// The new patch's ACTIVATE answer: its id, and its schedule started at `start`
     static func activateAnswer(start: Date) -> [String] {
         var body = newPatchId.toData(length: 4) + start.toMedtrumSeconds()
         body += Data([BasalType.STANDARD.rawValue]) + UInt64((scheduledRate / 0.05).rounded()).toData(length: 2)
@@ -287,13 +262,11 @@ extension ManagerPatchChangeScenarioTests {
         return PatchBytes.answer(command: CommandType.ACTIVATE, body: body)
     }
 
-    /// The new patch's SET_BOLUS answer: record `record`, started at `start`
     static func bolusAnswer(record: Int, start: Date) -> [String] {
         let body = UInt64(record).toData(length: 2) + newPatchId.toData(length: 2) + start.toMedtrumSeconds()
         return PatchBytes.answer(command: CommandType.SET_BOLUS, body: body)
     }
 
-    /// A notification in patch state `state` with the fields given, laid out as `NotificationPacket` reads them
     static func notification(
         state: PatchState,
         suspendedAt: Date? = nil,
@@ -338,7 +311,6 @@ extension ManagerPatchChangeScenarioTests {
         return (Data([state.rawValue]) + UInt64(mask).toData(length: 2) + fields).hexEncodedString()
     }
 
-    /// `date` as the patch clock has it, in whole seconds
     static func patchSecond(_ date: Date) -> Date {
         Date.fromMedtrumSeconds(date.toMedtrumSeconds().toUInt64())
     }

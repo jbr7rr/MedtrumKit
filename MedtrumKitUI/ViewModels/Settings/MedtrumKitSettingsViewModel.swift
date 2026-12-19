@@ -2,16 +2,13 @@ import LoopKit
 import LoopKitUI
 import SwiftUI
 
-/// One dose the driver could not be sure of, as the settings screen tells of it - see `UncertainDelivery`
 struct UncertainDeliveryNotice: Identifiable {
     let id: String
     let title: String
     let cause: String
     let status: String
-    /// What to do meanwhile, while it is not settled
     let advice: String?
     let isSettled: Bool
-    /// Still uncertain: what the host counts may not be what the patch delivered
     let isUncertain: Bool
 }
 
@@ -36,8 +33,6 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
     @Published var pumpTime = Date.distantPast
     @Published var pumpTimeSyncedAt = Date.distantPast
     @Published var patchState: PatchState = .none
-    /// The "Activate Patch" row with a patch shown: one being set up, or one running whose session never started - its
-    /// activation's answer lost, the sheet dismissed since - for the activation's retry, which starts it
     @Published var showsActivatePatch = false
     @Published var patchStateString: String = PatchState.none.description
     @Published var basalType: DoseType = .basal
@@ -65,12 +60,10 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
     @Published var showingStopTempBasalConfirmation = false
     @Published var hasPreviousPatch = false
     @Published var isClearingAlert = false
-    /// Newest first
     @Published var uncertainDeliveries: [UncertainDeliveryNotice] = []
 
     @Published var useSilentTones = false {
         didSet {
-            // prevent infinite loop: notifyStateDidChange() -> notify observers -> notify this view model -> set useSilentTones -> notifyStateDidChange() -> ...
             guard pumpManager?.state.useSilentTones != useSilentTones else {
                 return
             }
@@ -180,7 +173,6 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
             return
         }
 
-        // Not the BLE link in the tests
         isConnected = pumpManager.bluetooth?.isConnected ?? false
         updateState(pumpManager.state)
         pumpManager.addStatusObserver(self, queue: processQueue)
@@ -289,10 +281,9 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
             return
         }
 
-        pumpManager.notifyDelegateOfDeactivation {
-            DispatchQueue.main.async {
-                self.pumpRemovalAction()
-            }
+        Task { @MainActor in
+            await pumpManager.delete()
+            self.pumpRemovalAction()
         }
     }
 
@@ -300,7 +291,6 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
         if let pumpManager = self.pumpManager {
             log.info(pumpManager.state.debugDescription)
         }
-        // After the log files: the record history of the current patch and the previous one, written out first
         return log.getDebugLogs() + (pumpManager?.recordHistoryFilesForSharing() ?? [])
     }
 
@@ -310,13 +300,10 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
             return
         }
 
-        // Activated with no session: the activation's retry, not priming
         let state = pumpManager.state
         pumpActivationAction(state.pumpState.hasCompletedPriming || state.isActivatedWithNoSession)
     }
 
-    /// The "Activate Patch" row with no patch shown - none activated, or its id not named yet: a patch running whose
-    /// session never started goes to the activation's retry, not to setting up a new one from the base
     func activatePatchPressed() {
         guard pumpManager?.state.isActivatedWithNoSession == true else {
             activatePatchAction()
@@ -369,11 +356,9 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
             return
         }
 
-        // This goes straight to the pump manager, so the host never sees it and never logs it. Say so
-        // here, or a temp basal cancelled from this screen looks like it came out of nowhere.
         log.info("Stop temp basal (from settings)")
         isUpdatingTempBasal = true
-        pumpManager.enactTempBasal(unitsPerHour: 0, for: 0) { error in
+        pumpManager.enactTempBasal(decisionId: nil, unitsPerHour: 0, for: 0) { error in
             DispatchQueue.main.async {
                 self.isUpdatingTempBasal = false
             }
@@ -390,7 +375,6 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
         }
 
         if !pumpManager.bluetooth.isConnected {
-            // Reconnect to patch
             isReconnecting = true
             pumpManager.bluetooth.ensureConnected { _ in
                 DispatchQueue.main.async {
@@ -399,7 +383,6 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
             }
             return
         } else {
-            // Disconnect from patch
             pumpManager.bluetooth.disconnect(force: true)
             return
         }
@@ -555,7 +538,6 @@ extension MedtrumKitSettingsViewModel {
         case .stalled:
             cause = ""
         }
-        // A bolus that stood still while the patch kept answering - its cause, or told of with another
         if let stalledFor = delivery.stalledFor {
             let stall = delivery.stallResumed ? String(
                 format: String(
@@ -670,7 +652,6 @@ extension MedtrumKitSettingsViewModel {
                 comment: "uncertain delivery status: an unknown temp basal, not counted"
             )
         }
-        // A cancel the patch did not act on: still so once its temp basal ended, waiting on its record or settled
         if delivery.cancelDidNotStop, phase != .stillRunning {
             status = String(
                 localized: "The cancel did not stop it: the patch kept running it.",
@@ -712,7 +693,6 @@ extension MedtrumKitSettingsViewModel {
             isUncertain = false
             advice = nil
         }
-        // Its record will not tell: the patch records what it was set to deliver
         if delivery.stalledFor != nil, !delivery.stallResumed {
             advice = String(
                 localized: "Check the infusion site and your glucose. If it keeps rising, replace the patch: its record will not tell whether the insulin went in.",

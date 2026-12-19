@@ -4,7 +4,6 @@ protocol MedtrumBasePacketProtocol {
     var commandType: UInt8 { get }
     var mimimumDataSize: Int { get }
 
-    // Needed to parse
     var dataSize: UInt8 { get set }
     var totalData: Data { get set }
     var sequenceNumber: UInt8 { get set }
@@ -41,7 +40,6 @@ extension MedtrumBasePacketProtocol {
             return [output]
         }
 
-        // We need to split up the command in multiple packages
         var packages: [Data] = []
 
         var pkgIndex: UInt8 = 1

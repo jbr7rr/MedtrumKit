@@ -16,7 +16,6 @@ final class MedtrumKitDispatchGroup {
         let isBalanced = count >= 0
         lock.unlock()
 
-        // Prevent crash on multiple leave calls
         guard isBalanced else {
             return
         }

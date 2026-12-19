@@ -1,8 +1,6 @@
 @testable import MedtrumKit
 import XCTest
 
-/// At a patch change the record history keeps exactly two files: the new patch's and the one before it
-/// (`MedtrumPumpManager.pruneRecordHistory`)
 extension ManagerPatchChangeScenarioTests {
     private func keepRecords(of patches: [UInt64], in history: PatchRecordHistory) {
         for patch in patches {
@@ -11,8 +9,6 @@ extension ManagerPatchChangeScenarioTests {
         history.flush()
     }
 
-    /// Deactivated: its file stays, the previous patch's now, the ones before go. The next one activated: its file and
-    /// that one's, nothing else.
     func testAPatchChangeKeepsTheFilesOfTheNewPatchAndTheOneBefore() {
         let history = keepRecordHistory()
         keepRecords(of: [268, 269, Self.oldPatchId], in: history)
@@ -23,7 +19,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(history.patchesWithFiles(), [Self.oldPatchId])
         XCTAssertEqual(pumpManager.recordHistoryPatches(), [Self.oldPatchId], "the previous patch's")
 
-        // A file left behind - say one a delete failed for
         keepRecords(of: [269], in: history)
         XCTAssertEqual(activate(), true)
         keepRecords(of: [Self.newPatchId], in: history)
@@ -32,8 +27,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(pumpManager.recordHistoryPatches(), [Self.newPatchId, Self.oldPatchId])
     }
 
-    /// A running patch of another id heard from after the session ended - its records taken up by the status: the
-    /// previous patch's file stays, the ones before go
     func testANewPatchSeenAfterTheSessionEndedKeepsThePreviousPatchsFile() {
         let history = keepRecordHistory()
         keepRecords(of: [268, 269, Self.oldPatchId], in: history)

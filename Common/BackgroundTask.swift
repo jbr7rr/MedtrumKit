@@ -1,6 +1,5 @@
 import AVFoundation
 
-/// A trick used to keep the app alive
 class BackgroundTask {
     // MARK: - Vars
 
@@ -37,7 +36,6 @@ class BackgroundTask {
         do {
             let bundle = Bundle(for: MedtrumKitHUDProvider.self).path(forResource: "blank", ofType: "wav")
             let alertSound = URL(fileURLWithPath: bundle!)
-            // try AVAudioSession.sharedInstance().setCategory(AVAudioSession.Category.playback)
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: .mixWithOthers)
             try AVAudioSession.sharedInstance().setActive(true)
             try player = AVAudioPlayer(contentsOf: alertSound)

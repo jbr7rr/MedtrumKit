@@ -1,4 +1,3 @@
-import HealthKit
 import LoopKit
 import SwiftUI
 
@@ -13,20 +12,20 @@ class PreviousPatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
     @Published var patchLifetime: String = ""
     @Published var reservoirLevel: Double? = nil
     @Published var initialReservoirLevel: Double? = nil
-    /// The previous patch, if its records' file is there to show (`recordHistoryPatches`). Nil, no history offered.
     @Published var historyPatch: UInt64? = nil
 
     let reservoirVolumeFormatter: QuantityFormatter = {
-        let formatter = QuantityFormatter(for: .internationalUnit())
+        let formatter = QuantityFormatter(for: .internationalUnit)
         formatter.numberFormatter.minimumFractionDigits = 0
         formatter.numberFormatter.maximumFractionDigits = 0
         return formatter
     }()
 
-    let batteryFormatter: QuantityFormatter = {
-        let formatter = QuantityFormatter(for: .volt())
-        formatter.numberFormatter.minimumFractionDigits = 2
-        formatter.numberFormatter.maximumFractionDigits = 2
+    let batteryFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 2
+        formatter.maximumFractionDigits = 2
         return formatter
     }()
 
@@ -63,7 +62,6 @@ class PreviousPatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
         pumpManager?.removeStatusObserver(self)
     }
 
-    /// Opens the record history of the previous patch - offered only if its file is there
     func toHistory() {
         guard let historyPatch else {
             return
@@ -72,12 +70,12 @@ class PreviousPatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
     }
 
     func batteryText(for voltage: Double) -> String {
-        let quantity = HKQuantity(unit: .volt(), doubleValue: voltage)
-        return batteryFormatter.string(from: quantity) ?? ""
+        guard let formatted = batteryFormatter.string(from: NSNumber(value: voltage)) else { return "" }
+        return "\(formatted) V"
     }
 
     func reservoirText(for units: Double) -> String {
-        let quantity = HKQuantity(unit: .internationalUnit(), doubleValue: units)
+        let quantity = LoopQuantity(unit: .internationalUnit, doubleValue: units)
         return reservoirVolumeFormatter.string(from: quantity) ?? ""
     }
 }
@@ -107,7 +105,6 @@ extension PreviousPatchDetailsViewModel: PumpManagerStatusObserver {
             self.initialReservoirLevel = previousPatch.initialReservoirLevel
         }
 
-        // Whether its file is there: a look at the files - off the main queue
         let patchId = previousPatch.patchId.toUInt64()
         processQueue.async {
             let historyPatch = pumpManager.recordHistoryPatches().contains(patchId) ? patchId : nil

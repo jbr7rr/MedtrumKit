@@ -65,8 +65,6 @@ public enum MedtrumConnectError: LocalizedError {
         }
     }
 
-    /// As a dosing command fails with it: no patch session is the patch's state - refused, as a suspended patch is -
-    /// anything else the link's
     var pumpManagerError: PumpManagerError {
         if case .noActivePatch = self {
             return .deviceState(self)

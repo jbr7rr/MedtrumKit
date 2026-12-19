@@ -1,10 +1,7 @@
 @testable import MedtrumKit
 import XCTest
 
-/// GET_RECORD event records - alarm (3), resumed (8), daily snapshot (10), base counters (12) - decoded from our device's
-/// frames (2026-10-25/26, patches 274 and older) and the examples of jbr7rr/MedtrumKit#217
 final class EventRecordTests: XCTestCase {
-    /// The fragments as the patch sent them: decoded as the link does, CRCs checked
     private func parse(_ fragments: [String]) -> GetRecordResponse {
         var packet = GetRecordPacket(recordIndex: 0, patchId: 0)
         for fragment in fragments {
@@ -15,9 +12,7 @@ final class EventRecordTests: XCTestCase {
         return packet.parseResponse()
     }
 
-    /// A record of `type` with this payload, framed as the patch frames one: its length, its CRC, the byte after it
     private func parse(type: UInt8, payload: String) -> GetRecordResponse {
-        // `Data(hex:)` can't take an empty string
         let payload = payload.isEmpty ? Data() : Data(hex: payload)!
         return parse(PatchBytes.framedRecord(type: type, sequence: 1643, patchId: 274, payload: payload))
     }
@@ -28,7 +23,6 @@ final class EventRecordTests: XCTestCase {
 
     // MARK: - Alarm
 
-    /// Device 2026-10-26 09:09:00 UTC: patch 274 ran dry - status state 98, alarm field 0x0104
     private static let reservoirEmpty = [
         "276395010000aa2003ff9e75aef712016b065bda",
         "27639502c104002cbe1b180800ffffa20ea20e23",
@@ -44,7 +38,7 @@ final class EventRecordTests: XCTestCase {
             return XCTFail("Expected an alarm record, got \(response.record)")
         }
         XCTAssertEqual(alarm.patchAge, 311_643)
-        XCTAssertEqual(alarm.timestamp, Date(timeIntervalSince1970: 1_793_005_740)) // 2026-10-26 09:09:00 UTC
+        XCTAssertEqual(alarm.timestamp, Date(timeIntervalSince1970: 1_793_005_740))
         XCTAssertEqual(alarm.bit, 8)
         XCTAssertEqual(alarm.name, "reservoir empty")
         XCTAssertEqual(alarm.unknown1, 0x0EA2)
@@ -57,7 +51,6 @@ final class EventRecordTests: XCTestCase {
         XCTAssertEqual(described.eventDate, alarm.timestamp)
     }
 
-    /// #217: record 1340 of patch 309, set as the reservoir went 20.05 -> 19.95 U
     func testAlarmRecordOfLowReservoirFromIssue() {
         let response = parse([
             "276307010000aa2003ffce1f6c0d35013c05aec6",
@@ -71,7 +64,7 @@ final class EventRecordTests: XCTestCase {
             return XCTFail("Expected an alarm record, got \(response.record)")
         }
         XCTAssertEqual(alarm.patchAge, 281_006)
-        XCTAssertEqual(alarm.timestamp, medtrumDate(400_159_287)) // 2026-09-06 11:21:27 UTC
+        XCTAssertEqual(alarm.timestamp, medtrumDate(400_159_287))
         XCTAssertEqual(alarm.bit, 2)
         XCTAssertEqual(alarm.name, "low reservoir")
         XCTAssertEqual(alarm.unknown1, 0x094B)
@@ -79,7 +72,6 @@ final class EventRecordTests: XCTestCase {
         XCTAssertEqual(RecordSyncer.describe(response.record).label, "Low reservoir · patch age 78.1 h")
     }
 
-    /// Device 2026-10-25 21:31:32 UTC, record 1414: the low-reservoir status of pass 23 (alarm field 0x0004)
     func testAlarmRecordOfLowReservoirFromDevice() {
         let response = parse([
             "2763fd010000aa2003ff9e75aef712018605e395",
@@ -95,7 +87,6 @@ final class EventRecordTests: XCTestCase {
         XCTAssertEqual(alarm.timestamp, medtrumDate(404_429_492))
     }
 
-    /// Device 2026-10-26 07:54:25 UTC, record 1630: a suspend - its first unknown is 5, as in all of #217's
     func testAlarmRecordOfSuspendFromDevice() {
         let response = parse([
             "276362010000aa2003ff9e75aef712015e06e084",
@@ -151,7 +142,6 @@ final class EventRecordTests: XCTestCase {
 
     // MARK: - Resumed
 
-    /// Device 2026-10-26 08:47:39 UTC, record 1631: the resume after the suspend of record 1630
     func testResumedRecordFromDevice() {
         let response = parse([
             "1f637a010000aa1808ff9e75aef712015f060141",
@@ -173,7 +163,6 @@ final class EventRecordTests: XCTestCase {
 
     // MARK: - Daily snapshot
 
-    /// Device, record 1426: the patch's midnight, 2026-10-25 22:00:00 UTC - after DST had ended, on the zone it kept
     func testDailySnapshotAtMidnightFromDevice() {
         let response = parse([
             "2b631f010000aa240aff9e75aef71201920560cc",
@@ -197,7 +186,6 @@ final class EventRecordTests: XCTestCase {
         XCTAssertEqual(described.eventDate, snapshot.timestamp)
     }
 
-    /// Device, record 1642: written at the dry-out, 2026-10-26 09:09:00 UTC, just before the alarm record 1643
     func testDailySnapshotAtAFaultFromDevice() {
         let response = parse([
             "2b6394010000aa240aff9e75aef712016a062c69",
@@ -217,7 +205,6 @@ final class EventRecordTests: XCTestCase {
     }
 
     func testDailySnapshotWithAZoneWestOfUTC() {
-        // -300 min, UTC-5
         guard case let .event(.dailySnapshot(snapshot)) = parse(
             type: 10,
             payload: "2cbe1b18d4feffff8428c23f77c85b3f00000000"
@@ -230,7 +217,6 @@ final class EventRecordTests: XCTestCase {
 
     // MARK: - Base counters
 
-    /// Device 2026-10-26 02:35:00 UTC, record 1520
     func testBaseCountersFromDevice() {
         let response = parse([
             "236329010000aa1c0c009e75aef71201f005d475",
@@ -255,7 +241,6 @@ final class EventRecordTests: XCTestCase {
         XCTAssertEqual(described.eventDate, base.timestamp)
     }
 
-    /// #217's example, its payload: the four bytes the issue showed after it are the record's CRC
     func testBaseCountersFromIssue() {
         guard case let .event(.baseCounters(base)) = parse(type: 12, payload: "70d6ce17237c0300401f2c00").record else {
             return XCTFail("Expected base counters")
@@ -273,9 +258,6 @@ final class EventRecordTests: XCTestCase {
 
     // MARK: - Framing
 
-    /// Byte 7 is the record's length from 0xAA, and its last four bytes the CRC-32/MPEG-2 of the rest, little-endian -
-    /// then one more byte. Every device frame here, and the issue's: alarm 16 bytes of payload, resumed 8, snapshot 20
-    /// (its zeros are payload), base counters 12.
     func testRecordLengthAndCrcOfDeviceFrames() {
         let frames: [(fragments: [String], payload: Int)] = [
             (Self.reservoirEmpty, 16),
@@ -302,9 +284,6 @@ final class EventRecordTests: XCTestCase {
 
     // MARK: - Too short
 
-    /// Too short for its payload by the length it gives itself, an event record is left unhandled - as all of them were
-    /// before - rather than truncated, which would have it read again and skipped. Framed as the patch frames them, so
-    /// the CRC and the byte after it are there: read by the response's length, they would pass for payload.
     func testEventRecordsTooShortAreLeftUnhandled() {
         let cases: [(type: UInt8, payload: String)] = [
             (3, ""),
@@ -327,10 +306,8 @@ final class EventRecordTests: XCTestCase {
         }
     }
 
-    /// A record that says it is long enough but the response is cut short: unhandled, not read past its end
     func testEventRecordLongerThanTheResponseIsLeftUnhandled() {
         let packet = GetRecordPacket(recordIndex: 0, patchId: 0)
-        // base counters of 12 bytes by its length byte (0x1c), 6 of them there
         packet.totalData = Data(hex: "236329010000aa1c0c009e75aef71201f005d4611b18e1a5")!
 
         guard case .unhandled(12) = packet.parseResponse().record else {
@@ -349,7 +326,6 @@ final class EventRecordTests: XCTestCase {
         )))
     }
 
-    /// Compared with the zone set on the patch: after DST the phone moved, the patch and its midnight did not
     func testTimeZoneComparedWithTheOneSetOnThePatch() {
         XCTAssertNil(RecordSyncer.timeZoneMismatch(of: Self.snapshot(120), patchUTCOffset: .hours(2), phoneOffset: .hours(1)))
         XCTAssertEqual(
@@ -359,7 +335,6 @@ final class EventRecordTests: XCTestCase {
         )
     }
 
-    /// With none known set, with the phone's
     func testTimeZoneComparedWithThePhoneWithNoneKnownSet() {
         XCTAssertNil(RecordSyncer.timeZoneMismatch(of: Self.snapshot(120), patchUTCOffset: nil, phoneOffset: .hours(2)))
         XCTAssertEqual(
@@ -368,7 +343,6 @@ final class EventRecordTests: XCTestCase {
         )
     }
 
-    /// Past UTC+12 the patch is set a day less (`SetTimeZonePacket`): UTC+13 is -660 on it, which is no mismatch
     func testTimeZonePastUTCPlus12() {
         XCTAssertNil(RecordSyncer.timeZoneMismatch(of: Self.snapshot(-660), patchUTCOffset: nil, phoneOffset: .hours(13)))
         XCTAssertNil(RecordSyncer.timeZoneMismatch(of: Self.snapshot(-660), patchUTCOffset: .hours(-11), phoneOffset: .hours(13)))
@@ -387,7 +361,7 @@ final class EventRecordTests: XCTestCase {
     func testTimeZoneOfTdd() {
         let tdd = TddRecord(
             timestamp: Date(timeIntervalSince1970: 1_792_965_600),
-            timeZoneOffset: 0xFED4, // -300
+            timeZoneOffset: 0xFED4,
             minutes: 1440,
             total: 0,
             basal: 0,
@@ -400,7 +374,6 @@ final class EventRecordTests: XCTestCase {
             "the record's time-zone offset is -300 min (UTC-5), none known set on the patch, the phone's -240 min (UTC-4)"
         )
 
-        // Records with no time zone
         let resumed = PumpRecord.event(.resumed(ResumedRecord(timestamp: .now)))
         XCTAssertNil(RecordSyncer.timeZoneMismatch(of: resumed, patchUTCOffset: .hours(2), phoneOffset: .hours(1)))
         XCTAssertNil(RecordSyncer.timeZoneMismatch(of: .unhandled(type: 5), patchUTCOffset: nil, phoneOffset: .hours(1)))

@@ -5,11 +5,8 @@ import XCTest
 extension ManagerBolusScenarioTests {
     // MARK: - Killed while a SetBolus awaits its answer
 
-    /// A bolus is saved pending, and handed to the host, before its SetBolus goes out; answered, it is registered in its
-    /// place: the state the host saves with its report has the dose and nothing pending
     func testBolusIsPendingWhileItsCommandGoesOutAndRegisteredInItsPlace() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
-        // The host busy a while as the bolus is to go out: it goes out once the host has the state, not before
         delegate.queue.async { Thread.sleep(forTimeInterval: 0.5) }
         let sent = try sendBolus(2.0, .fragments(["0f13280000007b00ec009786a8178900"]), activationType: .automatic)
         XCTAssertNil(sent.error)
@@ -29,8 +26,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.errors.count, 0)
     }
 
-    /// A SetBolus that never left the phone, and one the patch turned down: pending while they went out, nothing
-    /// pending after, nothing reported - and a restart from what the host has runs nothing
     func testBolusNotSentOrTurnedDownLeavesNothingPending() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
 
@@ -53,11 +48,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(pumpManager.state.bolusState, .noBolus)
     }
 
-    /// Killed before the answer to the SetBolus of 0.3 U of `user.txt:67542` came in: the state the host had saved
-    /// before it went out has it pending, and the next run runs it as one whose command went unanswered - from the
-    /// start, no other bolus going out; once the host is there, reported running in full, delivery uncertain and the
-    /// host warned, once. Past its deadline a full status ends it, and the record after the 823 known when it went out,
-    /// at its amount and near when it went out, finalizes it.
     func testBolusAwaitingItsAnswerWhenTheAppWasKilledRunsUnansweredAfterTheRestart() throws {
         makeManager(unansweredBolusState())
         let patchSentAt = pumpManager.state.pumpTime
@@ -93,7 +83,6 @@ extension ManagerBolusScenarioTests {
         }
         XCTAssertEqual(link.writtenCommands, [CommandType.SET_BOLUS])
 
-        // The loop's first sync
         pumpManager.ensureCurrentPumpData(completion: nil)
         settle()
 
@@ -139,9 +128,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.errors.count, 1)
     }
 
-    /// The same, had the patch not run it - its SetBolus killed with the app before it went out, say: past its deadline
-    /// the patch writes record 824, an alarm, and every record past the 823 known when it went out is read, none its -
-    /// final at 0 U 15 min after it ended, nothing to tell the user
     func testBolusAwaitingItsAnswerWhenTheAppWasKilledThatNeverRanIsFinalizedAtZero() throws {
         let started = try takeOverUnansweredBolusAndEndItAtItsDeadline()
 
@@ -162,9 +148,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertFalse(pumpManager.status.deliveryIsUncertain)
     }
 
-    /// The same, the bolus noted with another patch's record number - one of a patch since replaced: every record past
-    /// 823 read, none its, says nothing of it - record numbers restart with every patch. It may have run: counted in
-    /// full, and the host told so
     func testBolusAwaitingItsAnswerWhenTheAppWasKilledNumberedOnAnotherPatchIsCountedInFull() throws {
         makeManager(unansweredBolusState())
         var saved = try sendBolus(0.3, .timeout).atWrite
@@ -198,7 +181,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.alerts.map(\.identifier.alertIdentifier), ["com.nightscout.medtrumkit.bolus-counted-as-delivered"])
     }
 
-    /// The same, with record 824 skipped, unreadable: it could have been its - counted in full, and the host told so
     func testBolusAwaitingItsAnswerWhenTheAppWasKilledIsCountedInFullWithARecordSkipped() throws {
         let started = try takeOverUnansweredBolusAndEndItAtItsDeadline()
 
@@ -219,8 +201,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.alerts.first?.identifier.alertIdentifier, "com.nightscout.medtrumkit.bolus-counted-as-delivered")
     }
 
-    /// The same, ended by a full status that shows nothing of the records, none telling the newest since: a record of it
-    /// may be past the ones known - counted in full once it waited the maximum, and the host told so
     func testBolusAwaitingItsAnswerWhenTheAppWasKilledIsCountedInFullWithTheRecordNumberNotToldSinceItsDeadline() throws {
         let started = try takeOverUnansweredBolusAndEndItAtItsDeadline(confirmingRecords: false)
         XCTAssertNil(pumpManager.state.sequenceConfirmedAt)
@@ -238,8 +218,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.alerts.first?.identifier.alertIdentifier, "com.nightscout.medtrumkit.bolus-counted-as-delivered")
     }
 
-    /// The SetBolus of 0.3 U unanswered, then cancelled: a bolus cancelled may have no record - counted in full, as
-    /// before, with every record read and none its, and the host told so
     func testCancelledUnansweredBolusWithoutItsRecordIsCountedInFull() {
         startUnansweredBolus()
         let started = delegate.batches.first?.events.first?.dose
@@ -267,8 +245,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.alerts.first?.identifier.alertIdentifier, "com.nightscout.medtrumkit.bolus-counted-as-delivered")
     }
 
-    /// The SetBolus of 0.3 U unanswered; record 824 is a bolus of 0.3 U that starts 5 min after it went out and matches
-    /// nothing of ours - its, should the patch clock be further off than we think: counted in full, the host told so
     func testUnansweredBolusWithARecordAtItsAmountMatchingNothingIsCountedInFull() {
         startUnansweredBolus()
         let started = delegate.batches.first?.events.first?.dose
@@ -299,9 +275,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.alerts.count, 1)
     }
 
-    /// Two SetBoluses of 0.3 U unanswered a second apart, the first cancelled: the record of the second, 824, is taken
-    /// for the first - near when both went out. The second, left without a record that could be its, is counted in full,
-    /// the host told so - not taken for one that never ran.
     func testUnansweredBolusWhoseRecordAnotherTookIsCountedInFull() throws {
         startUnansweredBolus()
         let first = try XCTUnwrap(delegate.batches.first?.events.first?.dose)
@@ -314,7 +287,6 @@ extension ManagerBolusScenarioTests {
         }
         settle()
 
-        // A dose's identity is its start to the second
         Thread.sleep(forTimeInterval: 1.05)
 
         link.script(CommandType.SET_BOLUS, .timeout)
@@ -349,10 +321,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.alerts.count, 1)
     }
 
-    /// Killed after the answer to the SetBolus of 2 U (`user.txt:11229`) came in, before the host had the state with its
-    /// dose: the state saved before it went out has it pending, so the next run counts it all the same - as one whose
-    /// command went unanswered, in full and warned of, all it can know. Its completion, and the record past the 122
-    /// known when it went out, finalize it.
     func testBolusAnsweredAsTheAppWasKilledIsCountedAfterTheRestart() throws {
         let patchSentAt = Date.fromMedtrumSeconds(0x17A8_8697)
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
@@ -371,7 +339,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertNil(started?.deliveredUnits, "counted in full")
         XCTAssertEqual(uncertainDeliveryErrors, 1)
 
-        // Its completion, 2 U, the patch at record 123
         link.notify("202211802800040d7b00ec000000000000")
         settle()
         XCTAssertNil(pumpManager.state.bolusDose)
@@ -389,9 +356,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.errors.count, 1)
     }
 
-    /// The SetBolus unanswered in the run that sent it: nothing is pending once it runs unanswered there, and a restart
-    /// from the state the host has brings back the same bolus, warned of already - not taken over again, nor reported or
-    /// warned of again
     func testUnansweredBolusIsNotTakenOverAgainAfterARestart() throws {
         startUnansweredBolus()
         let running = try XCTUnwrap(pumpManager.state.bolusDose)
@@ -409,8 +373,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.errors.count, 0)
     }
 
-    /// A state read as the answered bolus was registered, its pending bolus not cleared yet - the dose ended since, and
-    /// waits on its record: the pending one is that dose, and is dropped
     func testPendingBolusSavedWithItsDoseIsNotTakenOver() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         let sent = try sendBolus(2.0, .fragments(["0f13280000007b00ec009786a8178900"]))
@@ -432,9 +394,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.errors.count, 0)
     }
 
-    /// Killed again after taking the bolus over, before the host was told of it - the state saved meanwhile no longer
-    /// has it pending: the next run reports it, and warns, on the first status from the patch here. Killed before that
-    /// state was saved, it is taken over again, the same dose.
     func testBolusTakenOverButNeverReportedIsReportedAfterTheNextRestart() throws {
         makeManager(unansweredBolusState())
         let atWrite = try sendBolus(0.3, .timeout).atWrite
@@ -457,8 +416,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(uncertainDeliveryErrors, 1)
     }
 
-    /// A SetBolus that never left the phone, and one the patch turned down, are off the state the host has by the time
-    /// the command fails - a host busy a while included: killed right then, the app comes back with no bolus
     func testBolusNotSentOrTurnedDownIsOffTheSavedStateBeforeItFails() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
 
@@ -488,8 +445,6 @@ extension ManagerBolusScenarioTests {
         }
     }
 
-    /// The live report of a bolus answered 1.5 s after it went out, and the report of the same bolus taken over after a
-    /// kill: one identity - both dated from when it went out - so a host holding both holds one bolus
     func testBolusReportedLiveAndTakenOverAfterAKillIsOneDose() throws {
         let patchSentAt = Date.fromMedtrumSeconds(0x17A8_8697)
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
@@ -510,9 +465,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(takenOver.dose?.syncIdentifier, live.dose?.syncIdentifier)
     }
 
-    /// Killed after the answer to the SetBolus of 2 U was kept for its record, #123, before its dose was registered: a
-    /// state saved in between has both. Taken over, the bolus has its answer: its record, delivered 1.2 U after a cut
-    /// short, finalizes it by number.
     func testBolusTakenOverWithItsAnswerSavedIsFinalizedByItsOwnRecord() throws {
         let patchSentAt = Date.fromMedtrumSeconds(0x17A8_8697)
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
@@ -546,10 +498,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.alerts.count, 0)
     }
 
-    /// 2 U answered as record 123, cancelled at 0.4 U, the patch's completion of it lost with the link: the record number
-    /// known stays 122. Killed awaiting the answer to the next SetBolus of 2 U, which the patch runs as record 124. The
-    /// answer kept for 123 is the cancelled bolus's - not taken for the answer of the one taken over, which its record
-    /// 124 then finalizes.
     func testBolusTakenOverIsNotGivenTheNumberAnEarlierBolusClaimed() throws {
         let patchSentAt = Date.fromMedtrumSeconds(0x17A8_8697)
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
@@ -558,7 +506,7 @@ extension ManagerBolusScenarioTests {
 
         link.script(CommandType.SET_BOLUS, fragments: "0f13280000007b00ec009786a8178900")
         XCTAssertNil(commandBolus(2.0))
-        link.notify("202210000800280d0000000000") // 0.4 U
+        link.notify("202210000800280d0000000000")
         link.script(CommandType.CANCEL_BOLUS, fragments: "0714040000004800")
         guard case .success? = commandCancelBolus() else {
             XCTFail("Cancel failed")
@@ -568,7 +516,6 @@ extension ManagerBolusScenarioTests {
         let cancelled = try XCTUnwrap(delegate.batches.first?.events.first?.dose)
         XCTAssertEqual(pumpManager.state.currentSequenceNumber, 122)
 
-        // A dose's identity is its start to the second
         Thread.sleep(forTimeInterval: 1.05)
         let sent = try sendBolus(2.0, .timeout)
         XCTAssertEqual(sent.atWrite["answeredBolusRecords"] as? [Int], [123])
@@ -580,7 +527,6 @@ extension ManagerBolusScenarioTests {
         settle()
         let takenOver = try XCTUnwrap(reports(of: .bolus).first { $0.syncIdentifier != cancelled.syncIdentifier })
 
-        // Its completion, 2 U, and the patch at record 124
         advanceClock(by: 3 * Self.minute)
         link.notify("200200802800")
         link.notify("200001" + "7c00ec00")
@@ -603,10 +549,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(pumpManager.recordStore.records.first { $0.id == 124 }?.outcome?.hasPrefix("finalized bolus"), true)
     }
 
-    /// The same, but nothing tells the record number for 61 min: the cancelled bolus is finalized at its maximum wait,
-    /// 0.4 U, and the host stores it - no dose we hold claims 123 any more, and the number known is still 122. The next
-    /// SetBolus of 2 U goes out with 123, the newest claimed, as the newest known: taken over, it is not given 123. Record
-    /// 123 finalizes nothing, its own record 124 finalizes it at 2 U.
     func testBolusTakenOverIsNotGivenTheNumberOfAnEarlierBolusFinalizedAndGone() throws {
         let patchSentAt = Date.fromMedtrumSeconds(0x17A8_8697)
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
@@ -615,7 +557,7 @@ extension ManagerBolusScenarioTests {
 
         link.script(CommandType.SET_BOLUS, fragments: "0f13280000007b00ec009786a8178900")
         XCTAssertNil(commandBolus(2.0))
-        link.notify("202210000800280d0000000000") // 0.4 U
+        link.notify("202210000800280d0000000000")
         link.script(CommandType.CANCEL_BOLUS, fragments: "0714040000004800")
         guard case .success? = commandCancelBolus() else {
             XCTFail("Cancel failed")
@@ -632,7 +574,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertTrue(pumpManager.state.awaitingRecord.isEmpty, "stored by the host, gone")
         XCTAssertEqual(pumpManager.state.answeredBolusRecords, [123])
 
-        // A dose's identity is its start to the second
         Thread.sleep(forTimeInterval: 1.05)
         let sent = try sendBolus(2.0, .timeout)
         XCTAssertEqual((sent.atWrite["pendingBolus"] as? [String: Any])?["sequenceAtSend"] as? Int, 123)
@@ -643,7 +584,6 @@ extension ManagerBolusScenarioTests {
         settle()
         let takenOver = try XCTUnwrap(reports(of: .bolus).first { $0.syncIdentifier != cancelled.syncIdentifier })
 
-        // Its completion, 2 U, and the patch at record 124
         advanceClock(by: 3 * Self.minute)
         link.notify("200200802800")
         link.notify("200001" + "7c00ec00")
@@ -666,9 +606,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(finals(of: takenOver).last?.deliveredUnits ?? -1, 2.0, accuracy: 0.001)
     }
 
-    /// A state with two saved answers past the record known when the pending SetBolus went out - 123, an earlier
-    /// bolus's whose dose is gone, and 124, the pending one's own - which `sequenceAtSend` taking in the newest claimed
-    /// rules out today: taken over, the bolus adopts the latest, its own, and its record 124 finalizes it by number.
     func testBolusTakenOverAdoptsTheLatestOfTheAnswersSavedPastItsSend() throws {
         let patchSentAt = Date.fromMedtrumSeconds(0x17A8_8697)
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
@@ -712,8 +649,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(finals(of: started).last?.deliveredUnits ?? -1, 2.0, accuracy: 0.001)
     }
 
-    /// A status the link hands the manager as it starts - the completion of the bolus its state has pending - finds the
-    /// bolus taken over already, and ends it
     func testStatusAsTheManagerStartsFindsThePendingBolusTakenOver() throws {
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
         alignPatchClock(state, patchTime: Date.fromMedtrumSeconds(0x17A8_8697))
@@ -730,8 +665,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(pumpManager.state.awaitingRecord.first?.deliveredUnits ?? 0, 2.0, accuracy: 0.001)
     }
 
-    /// The first status of the run after the kill is the completion of the bolus taken over: the host is told of it
-    /// running, in full, before the completion ends it - not only of it ended
     func testFirstStatusAfterTheRestartReportsTheBolusTakenOverBeforeItEndsIt() throws {
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
         alignPatchClock(state, patchTime: Date.fromMedtrumSeconds(0x17A8_8697))
@@ -753,10 +686,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(ended?.deliveredUnits ?? 0, 2.0, accuracy: 0.001)
     }
 
-    /// A host that does not take the state within the bound (device 2026-10-23 15:42, its queue stalled 80 s): the bolus
-    /// is not written - killed after the write, the app would come back with no dose of it - and fails, not delivered,
-    /// with a warning. A manual one and an automatic one alike. Nothing is left pending or running, the state the host
-    /// takes once it is free has nothing pending, and the next bolus goes out as ever.
     func testBolusIsNotWrittenAndFailsWhenTheHostDoesNotTakeTheState() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         MedtrumLogger.pumpManager = pumpManager
@@ -792,7 +721,6 @@ extension ManagerBolusScenarioTests {
             entry.message.contains("did not take the state within 1 s, nor read it: the bolus of 2.0 U is not written, it fails - not delivered")
         }.count, 2)
 
-        // The loop's next SMB
         link.script(CommandType.SET_BOLUS, .fragments(["0f13280000007b00ec009786a8178900"]))
         XCTAssertNil(commandBolus(2.0, activationType: .automatic))
         settle()
@@ -801,8 +729,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.batches.count, 1)
     }
 
-    /// A host taking 5 s to take the state - past the 3 s every other hand-over waits, within the bolus's bound: the
-    /// bolus goes out once it has it, pending on disk, as ever
     func testBolusGoesOutWhenTheHostTakesTheStateWithinItsBound() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         XCTAssertEqual(pumpManager.dosingHandOverTimeout, 10)
@@ -825,9 +751,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.errors.count, 0)
     }
 
-    /// The host saved the state with the bolus pending, and is held up before it is done with it - as iAPS logs it,
-    /// stalled (device 2026-10-23 15:42): it is on its disk, the bound runs out all the same. The bolus is written, and
-    /// that is logged - killed after the write, the app comes back with it pending, as one gone unanswered.
     func testBolusIsWrittenWhenTheHostSavedTheStateWithItPendingAndIsHeldUp() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         MedtrumLogger.pumpManager = pumpManager
@@ -850,7 +773,6 @@ extension ManagerBolusScenarioTests {
 
         releaseHost()
         settle()
-        // Handed to the host on its queue, as everything else
         XCTAssertTrue(delegate.logEntries.contains { entry in
             entry.message.contains("did not take the state within 1 s, but read it with the bolus of 2.0 U pending - saving it: written")
         })
@@ -860,15 +782,12 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.errors.count, 0)
     }
 
-    /// The manager's own read of the state as the bolus is pending - for the status updates it hands out - is not the
-    /// host's: it saves nothing, and the bolus is not written as the bound runs out
     func testStateReadByTheManagerItselfIsNotTakenForTheHostsWithABolusPending() {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         pumpManager.dosingHandOverTimeout = 1
         let releaseHost = stallHost()
         defer { releaseHost() }
 
-        // Once it is pending: a change of the state told of, its old state read again on the main queue after
         let readWhilePending = Locked(false)
         DispatchQueue.global().async { [pumpManager] in
             guard let pumpManager else {
@@ -890,9 +809,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertNil(pumpManager.state.pendingBolus)
     }
 
-    /// A host taking 5 s to take the state, a completion with no bolus running coming meanwhile - kept for the bolus
-    /// pending, a tiny one completes before its answer: it came before the bolus was written, and is not its completion,
-    /// though after `sentAt`, which is from before the wait
     func testCompletionWhileTheHostTakesTheStateIsNotTheBolussOwn() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         MedtrumLogger.pumpManager = pumpManager
@@ -908,7 +824,7 @@ extension ManagerBolusScenarioTests {
                 Thread.sleep(forTimeInterval: 0.01)
             }
             Thread.sleep(forTimeInterval: 0.5)
-            link.notify("200200802800") // 2 U, no record named
+            link.notify("200200802800")
         }
 
         link.script(CommandType.SET_BOLUS, .fragments(["0f13280000007b00ec009786a8178900"]))
@@ -921,12 +837,9 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(pumpManager.state.bolusState, .inProgress)
     }
 
-    /// The patch shows itself halted as the bolus waits for the host to take the state with it pending: not written to
-    /// a halted patch - it fails, nothing pending in the state the host has after
     func testBolusIsNotWrittenWithAHaltShownAsItWaitsForTheHost() {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         settle()
-        // Halted, of its own - no time told - its newest record 122
         let halt = (Data([PatchState.suspended.rawValue, 0x00, 0x01]) + UInt64(122).toData(length: 2) + UInt64(236).toData(length: 2))
             .hexEncodedString()
         let shown = Locked(false)
@@ -935,7 +848,6 @@ extension ManagerBolusScenarioTests {
                 return
             }
             shown.value = true
-            // Off the host's queue, while it is held up
             DispatchQueue.global().async { link?.notify(halt) }
             Thread.sleep(forTimeInterval: 0.5)
         }
@@ -956,9 +868,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertTrue(reports(of: .bolus).isEmpty)
     }
 
-    /// A SetBolus whose write failed - it never left the phone - the app killed before the host took the state that
-    /// failure cleared: the next run comes back with it pending, as one gone unanswered, counted in full. Every record
-    /// past the 823 known when it went out read, none its: final at 0 U, and the next bolus goes out as ever.
     func testBolusWhoseWriteFailedTakenOverAfterAKillIsFinalizedAtZero() throws {
         let started = try takeOverUnansweredBolusAndEndItAtItsDeadline(answer: .failure(.notConnected))
 

@@ -1,11 +1,5 @@
 import Foundation
 
-/// One entry of the pump's own event log. The pump keeps a numbered record per delivery event, so
-/// unlike the status notifications these carry real start/end times and the amount the pump itself
-/// says it delivered.
-///
-/// Ported from AndroidAPS (`GetRecordPacket.kt`), including the offsets and the fields we don't
-/// have a use for yet - they are cheap to keep and expensive to reverse-engineer twice.
 enum PumpRecord {
     case bolus(BolusRecord)
     case basal(BasalRecord)
@@ -70,9 +64,6 @@ struct TddRecord {
     }
 }
 
-/// The records of `PumpRecord.event`. Their layouts are not from AndroidAPS, which leaves them undecoded: they were
-/// worked out against the status notifications and Nightscout notes of the same second (jbr7rr/MedtrumKit#217), and
-/// checked against our own device's frames.
 enum EventRecord {
     case alarm(AlarmRecord)
     case resumed(ResumedRecord)
@@ -147,8 +138,6 @@ struct GetRecordResponse {
     let patchId: UInt64
     let serial: UInt64
     let record: PumpRecord
-    /// The answer as it came in, its fragments put together - what `GetRecordPacket.decode(raw:)` reads again: the
-    /// record history keeps it (`PatchRecordHistory`), so a decoder fixed later reads the records kept before
     let raw: Data
 }
 
@@ -169,7 +158,7 @@ class GetRecordPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
     private static let sequenceOffset = 16
     private static let dataOffset = 18
 
-    private static let validHeader: UInt8 = 0xAA // 170
+    private static let validHeader: UInt8 = 0xAA
 
     // The pump uses two type codes for both bolus and basal records - the high bit appears to be a
     // flag we don't decode, the payload layout is the same either way
@@ -241,13 +230,11 @@ class GetRecordPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         )
     }
 
-    /// A record answer kept as it came in (`GetRecordResponse.raw`), decoded again - nil if it is too short to be one
     static func decode(raw: Data) -> GetRecordResponse? {
         guard raw.count >= dataOffset else {
             return nil
         }
         let packet = GetRecordPacket(recordIndex: 0, patchId: 0)
-        // Indexed from 0, as an answer put together is
         packet.totalData = Data(raw)
         return packet.parseResponse()
     }
@@ -399,17 +386,14 @@ class GetRecordPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         return payload >= size && has(size)
     }
 
-    /// Is there at least `size` bytes of record payload?
     private func has(_ size: Int) -> Bool {
         totalData.count >= Self.dataOffset + size
     }
 
-    /// A field of the record header, relative to the start of the response
     private func field(_ offset: Int, _ length: Int) -> UInt64 {
         totalData.subdata(in: offset ..< offset + length).toUInt64()
     }
 
-    /// A field of the record payload, relative to the start of the record data
     private func data(_ offset: Int, _ length: Int) -> UInt64 {
         field(Self.dataOffset + offset, length)
     }

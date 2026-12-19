@@ -15,11 +15,7 @@ struct SynchronizePacketResponse: Codable {
     var truncated: Bool = false
     var invalidPayload: Bool = false
 
-    /// When it came in, taken as it is parsed: a command written after it can't be in it, whenever it is applied -
-    /// see `MedtrumPumpManager.statusPredatesCommand`
     var receivedAt = Date.now
-    /// `receivedAt` on the monotonic clock, which a change of the wall clock does not move - the one
-    /// `MedtrumPumpManager.uptime` stamps commands on
     var receivedUptime = TimeInterval.continuousUptime
 
     func validated(expectedPatchId: UInt64 = 0) -> SynchronizePacketResponse {
@@ -147,7 +143,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
             )
         }
 
-        // validate the entire mask before parsing, short payload -> keep only the state
         guard isBasalTypeOnly || syncData.count >= expectedLength else {
             NotificationPacket.log.error(
                 "Notification payload too short - mask: \(String(fieldMask, radix: 2)) expects " +
@@ -195,7 +190,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
                 delivered: data.subdata(in: offset + 1 ..< offset + 3).toDouble() * 0.05
             )
         },
-        // Just ignore this flag
         Field(mask: MASK_EXTENDED_BOLUS, size: 3) { _, _, _ in },
         Field(mask: MASK_BASAL, size: basalSize) { data, offset, output in
             let rateDelivery = UInt32(data.subdata(in: offset + 9 ..< offset + 12).toDouble())
@@ -246,7 +240,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
                 output.activeAlarms.append(alarm)
             }
 
-            // Unused parameter
             let _parameter = data.subdata(in: offset + 2 ..< offset + 4)
         },
         Field(mask: MASK_AGE, size: 4) { data, offset, output in

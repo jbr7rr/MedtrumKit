@@ -11,26 +11,19 @@ class PeripheralManager: NSObject {
     private var readCharacteristic: CBCharacteristic?
     private var writeCharacteristic: CBCharacteristic?
 
-    // access is serialized by `writer` inside writePacket
     private var writeSequence: UInt8 = 0
 
-    /// Guards the four fields below. writePacket runs on the caller's thread while the response
-    /// arrives on the central manager's queue, so every access to them is cross-thread. Never
-    /// held across `writeQ.wait()`, `peripheral.writeValue` or `leave()`.
     private let stateLock = NSLock()
 
-    /* access must be serialized with stateLock */
     private var currentPacket: (any MedtrumBasePacketProtocol)?
     private var currentSequence: UInt8 = 0
     private var writeQueue: MedtrumKitDispatchGroup?
     private var writeResponse: MedtrumWriteResult<Any>?
     private var isInvalidated = false
     private var isReadyStorage = false
-    /* end */
 
     private let writer = LinkWriter()
 
-    /* access must be serialized with stateLock, prevents concurrent `considerFullSync` runs */
     private var isFullSyncInFlight = false
 
     public init(
@@ -57,12 +50,9 @@ class PeripheralManager: NSObject {
         currentPacket = nil
         stateLock.unlock()
 
-        // outside the lock: leave() takes a lock of its own, and it wakes writePacket, which
-        // immediately wants ours.
         queue?.leave()
     }
 
-    /// Reports why the connect flow failed, then drops the link.
     private func failConnect(_ error: MedtrumConnectError) {
         completion?(error)
         bluetoothManager?.disconnect(ifCurrent: self)
@@ -83,9 +73,6 @@ class PeripheralManager: NSObject {
     /// How long a command waits for its answer, unless its caller has less time
     static let writeTimeout: TimeInterval = 30
 
-    /// `timeout`: how long the caller has, for the link to be free of the write ahead of it as well as for the answer -
-    /// not written at all, and timed out, if the link is not free by then. Nil: as long as the write ahead takes, then
-    /// `writeTimeout` for the answer.
     func writePacket(_ packet: any MedtrumBasePacketProtocol, timeout: TimeInterval? = nil) -> MedtrumWriteResult<Any> {
         guard let characteristic = writeCharacteristic else {
             log.error("No write characteristic found... Device might be disconnected...")
@@ -103,14 +90,11 @@ class PeripheralManager: NSObject {
         return result
     }
 
-    /// The write itself, the only one on the link - see `writer`
     private func writeExclusively(
         _ packet: any MedtrumBasePacketProtocol,
         to characteristic: CBCharacteristic,
         timeout: TimeInterval
     ) -> MedtrumWriteResult<Any> {
-        // The link may be gone before CoreBluetooth has told us, and a write onto it is swallowed: it would wait out its
-        // timeout as a command that may have gone out. Down already as far as CoreBluetooth knows, it is not written.
         guard peripheral.state == .connected else {
             log.error("The peripheral is not connected (state \(peripheral.state.rawValue)), not writing")
             return .failure(error: .notConnected)
@@ -122,8 +106,6 @@ class PeripheralManager: NSObject {
         stateLock.lock()
         guard !isInvalidated else {
             stateLock.unlock()
-            // Balance the enter above: the group has to be entered before it is published, or
-            // cleanup could leave() it first and this write would then wait out its full timeout.
             writeQ.leave()
             return .failure(error: .noManager)
         }
@@ -143,11 +125,8 @@ class PeripheralManager: NSObject {
             peripheral.writeValue(package, for: characteristic, type: .withResponse)
         }
 
-        // Wait for response or timeout timer...
         _ = writeQ.wait(timeout: .now() + max(0, timeout))
 
-        // Tear down as one step: on timeout the delegate may still be mid-flight, and this is
-        // what tells it the command is no longer current.
         stateLock.lock()
         let response = writeResponse
         writeQueue = nil
@@ -164,13 +143,9 @@ class PeripheralManager: NSObject {
     }
 }
 
-/// One write on the link at a time: each waits for its answer before the next goes out
 final class LinkWriter {
     private let semaphore = DispatchSemaphore(value: 1)
 
-    /// Runs `body` as the only writer, with how long it has left for the answer: what is left of `timeout` after
-    /// waiting for the writer ahead, or `PeripheralManager.writeTimeout` when there is no `timeout` - then the wait for
-    /// the writer ahead is as long as it takes. Nil, not having run it, if the writer ahead is not done by `timeout`.
     func exclusively<T>(within timeout: TimeInterval?, _ body: (_ left: TimeInterval) -> T) -> T? {
         guard let timeout else {
             semaphore.wait()
@@ -188,7 +163,6 @@ final class LinkWriter {
 }
 
 extension PeripheralManager {
-    // Connect step 1
     private func doAuthorize(useBackupToken: Bool = false) {
         guard let pumpManager else {
             return
@@ -224,7 +198,6 @@ extension PeripheralManager {
         }
     }
 
-    // Connect step 2
     private func synchronize() {
         let syncData = writePacket(SynchronizePacket())
 
@@ -245,7 +218,6 @@ extension PeripheralManager {
         }
     }
 
-    // Connect step 4 (last)
     private func subscribe() {
         let subscribeData = writePacket(SubscribePacket())
 
@@ -268,9 +240,6 @@ extension PeripheralManager {
             pumpManager?.state.isConnected = true
             pumpManager?.notifyStateDidChange()
             completion?(nil)
-
-            // No record sync here: the caller is about to send its command over this link. Records are read with
-            // the next full sync, or the next heartbeat while doses wait on them.
         }
     }
 
@@ -283,7 +252,6 @@ extension PeripheralManager {
             return
         }
 
-        // TEMP
         do {
             log.info("State update: \(String(data: try JSONEncoder().encode(syncResponse), encoding: .utf8) ?? "")")
         } catch {
@@ -333,7 +301,6 @@ extension PeripheralManager: CBPeripheralDelegate {
             return
         }
 
-        // Subscribe on all characteristics with notifying abilities
         service.characteristics?.forEach { characteristic in
             guard characteristic.properties.contains(.notify) || characteristic.properties.contains(.indicate) else {
                 return
@@ -377,7 +344,6 @@ extension PeripheralManager: CBPeripheralDelegate {
             return
         }
 
-        // Processing data
         log.debug("Got data: \(data.hexEncodedString())")
 
         stateLock.lock()
@@ -390,11 +356,6 @@ extension PeripheralManager: CBPeripheralDelegate {
             return
         }
 
-        // Byte 2 echoes the sequence number of the command this is a response to, on every
-        // fragment. It has to be checked on all of them, not just the first: decode() validates
-        // a continuation fragment for ordering and CRC only, so a late fragment of an abandoned
-        // command would otherwise be appended to whatever packet is now in flight - with a valid
-        // CRC and a matching fragment index, so nothing downstream would notice.
         if data.count > 2, data[2] != sequence {
             log.warning("Ignoring response for sequence \(data[2]), waiting on \(sequence)")
             return
@@ -404,8 +365,6 @@ extension PeripheralManager: CBPeripheralDelegate {
 
         stateLock.lock()
         guard currentSequence == sequence, writeQueue != nil else {
-            // writePacket timed out while we were decoding, and may already have started
-            // another command. This response is no longer anybody's.
             stateLock.unlock()
             log.warning("Discarding response for sequence \(sequence), no longer the current command")
             return
@@ -419,21 +378,15 @@ extension PeripheralManager: CBPeripheralDelegate {
         }
 
         if packet.responseCode == 16384 {
-            // Need to skip to packet
             log.debug("Skipping this message - data: \(packet.totalData.hexEncodedString())")
             return
         }
 
         let response: MedtrumWriteResult<Any>
         if packet.failed {
-            // Before the response code: in a frame that fails its checks the code is as garbled as the rest, and an
-            // error code reads as the patch turning the command down when it may well have taken it
             log.error("Failed to parse message, either wrong command type or CRC check failed...")
             response = .failure(error: .invalidData)
         } else if packet.responseCode != 0 {
-            // Examples for invalid codes:
-            // 7 -> Invalid authorization: propably wrong session token used
-            // 8 -> Invalid state: The patch is not in state 32 (active), which is required for that command
             log.error("Invalid responseCode: \(packet.responseCode)")
             response = .failure(error: .invalidResponse(code: packet.responseCode))
         } else if !packet.hasEnoughData {
@@ -448,7 +401,6 @@ extension PeripheralManager: CBPeripheralDelegate {
 
         stateLock.lock()
         guard currentSequence == sequence, let writeCallback = writeQueue else {
-            // Timed out between decoding and parsing; writePacket has already given up
             stateLock.unlock()
             return
         }
@@ -457,7 +409,6 @@ extension PeripheralManager: CBPeripheralDelegate {
         currentPacket = nil
         stateLock.unlock()
 
-        // Outside the lock, and last: this hands writePacket the fields we just finished with.
         writeCallback.leave()
     }
 
@@ -465,7 +416,6 @@ extension PeripheralManager: CBPeripheralDelegate {
         log.debug("READ -> Got data: \(data.hexEncodedString())")
 
         let packet = NotificationPacket()
-        // not a command response: no header, no CRC
         packet.totalData = data
 
         guard packet.hasEnoughData else {
@@ -477,7 +427,6 @@ extension PeripheralManager: CBPeripheralDelegate {
     }
 
     private func considerFullSync() {
-        // Between full syncs, read the records doses are waiting on as soon as the patch has written them
         guard let pumpManager, let sync = pumpManager.heartbeatSync() else {
             return
         }
@@ -491,7 +440,6 @@ extension PeripheralManager: CBPeripheralDelegate {
         isFullSyncInFlight = true
         stateLock.unlock()
 
-        // Do the full sync off the loop's critical path.
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else {
                 return
@@ -503,8 +451,6 @@ extension PeripheralManager: CBPeripheralDelegate {
             }
 
             if isFullSyncDue {
-                // Between commands: a temp basal's records, read by the one that ended it after `heartbeatSync` said
-                // to sync, are not held up by it
                 guard let response = self.pumpManager?.betweenCommands({ self.writePacket(SynchronizePacket()) }) else {
                     return
                 }

@@ -2,17 +2,13 @@ import LoopKit
 @testable import MedtrumKit
 import XCTest
 
-/// What happens to a dose between its end and the host storing its final: a restart, a host that fails to store a
-/// batch, the batches that replace what the host holds, the saved state, and how records are read.
 final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
     private struct HostError: Error {}
 
-    // `user.txt:11229-11295` - see `ManagerBolusScenarioTests`
     private static let setBolusAnswer = "0f13280000007b00ec009786a8178900"
     private static let completion = "202211802800040d7b00ec000000000000"
     private static let bolusStart = Date.fromMedtrumSeconds(0x17A8_8697)
 
-    /// A 2 U bolus answered with record 123, and completed
     @discardableResult private func completeBolus(_ state: MedtrumPumpState) -> DoseEntry? {
         makeManager(state)
         link.script(CommandType.SET_BOLUS, fragments: Self.setBolusAnswer)
@@ -28,8 +24,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         return try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
     }
 
-    /// Killed while the bolus waits on its record: the saved state brings it back waiting, and its record finalizes it
-    /// once - read again, it finalizes nothing
     func testDoseAwaitingItsRecordIsFinalizedOnceAfterARestart() throws {
         let started = completeBolus(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
 
@@ -52,7 +46,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(finals(of: started).last?.deliveredUnits ?? 0, 1.95, accuracy: 0.001)
         XCTAssertEqual(pumpManager.state.awaitingRecord.count, 0)
 
-        // Read again - the cursor saved before it moved past the record
         pumpManager.state.syncedSequenceNumber = 122
         link.script(CommandType.GET_RECORD, .fragments(record))
         syncRecords()
@@ -61,8 +54,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.recordStore.records.first?.outcome, "answered bolus finalized already")
     }
 
-    /// The host fails to store the batch with the final: it goes out again with the next batch, the same final, until
-    /// one is stored - then never again
     func testFinalGoesOutAgainUntilTheHostStoresIt() throws {
         let started = completeBolus(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
 
@@ -76,7 +67,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(finals(of: started).count, 1)
         XCTAssertEqual(pumpManager.state.awaitingRecord.map(\.isFinalized), [true], "kept until the host stores it")
 
-        // Any batch carries it - here a full status's
         delegate.batchReply = .acknowledge
         let fullStatus = [
             "2f034401000020ee0d80010080000006a803ec2a",
@@ -97,9 +87,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(finals(of: started).count, 2)
     }
 
-    /// A batch replacing what the host holds carries everything still in flight: the running bolus and temp basal,
-    /// and a final the host has not stored yet - and a temp basal saved waiting on its record by an earlier build,
-    /// final now from our estimate
     func testReplacingBatchCarriesEverythingInFlight() throws {
         let start = Date.now.addingTimeInterval(-20 * Self.minute)
         var raw = activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 936, reservoir: 75.35).rawValue
@@ -140,7 +127,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertNil(commandBolus(0.05))
         delegate.batchReply = .acknowledge
 
-        // A full status showing the temp basal running - and nothing of the bolus's record, 937, not written yet
         link.deliverFullStatus(
             notification: PatchBytes.basalNotification(
                 type: .ABSOLUTE_TEMP,
@@ -168,7 +154,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         let waiting = doses.first { $0.type == .tempBasal && $0.unitsPerHour == 0.8 }
         XCTAssertEqual(waiting?.isMutable, false)
         XCTAssertEqual(waiting?.endDate, start.addingTimeInterval(5 * Self.minute))
-        // 0.8 U/h for 5 min, by rate × duration
         XCTAssertEqual(waiting?.deliveredUnits ?? 0, 0.05, accuracy: 0.001)
 
         let final = doses.first { $0.type == .bolus && !$0.isMutable }
@@ -178,8 +163,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.awaitingRecord.count, 0, "both finals stored now")
     }
 
-    /// State saved by the build before, a temp basal in it waiting on its record - mutable for the host: the first batch
-    /// after the launch carries it final, from our estimate, once. It is never reported mutable again.
     func testTempBasalSavedWaitingOnItsRecordIsFinalizedOnceFromOurEstimate() throws {
         var raw = activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 936, reservoir: 75.35).rawValue
         let saved = runningTempBasal(rate: 1.2, startedAgo: 20 * Self.minute, duration: 30 * Self.minute)
@@ -205,7 +188,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(reported.count, 1)
         XCTAssertEqual(reported.first?.isMutable, false)
         XCTAssertEqual(reported.first?.endDate, start.addingTimeInterval(11 * Self.minute))
-        // 1.2 U/h for 11 min, by rate × duration
         XCTAssertEqual(reported.first?.deliveredUnits ?? 0, 0.2, accuracy: 0.001)
         XCTAssertEqual(pumpManager.state.awaitingRecord.count, 0, "stored")
 
@@ -214,9 +196,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(reports(of: .tempBasal).filter { $0.startDate == start }.count, 1)
     }
 
-    /// Killed right after the host stored the batch of a replacing temp basal: the state it saved by then knows the new
-    /// temp basal, so the next replacing batch after the restart still carries it (and the old one's final, not yet
-    /// confirmed when that state was saved)
     func testRestartRightAfterTheHostStoredAReplacingTempBasalKeepsIt() throws {
         let state = activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 490, reservoir: 119.7)
         state.basalDose = runningTempBasal(
@@ -227,7 +206,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         )
         state.basalState = .tempBasal
         makeManager(state)
-        // What the host had saved before the command
         delegate.pumpManagerDidUpdateState(pumpManager)
 
         link.script(CommandType.CANCEL_TEMP_BASAL, fragments: "121907000000010e00eb01ec0094b0a9170300")
@@ -268,10 +246,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(tempBasals.first { $0.unitsPerHour == 0 }?.syncIdentifier, stored.events.last?.dose?.syncIdentifier)
     }
 
-    /// A suspend the command dates (no status announced it first), then a resume: restarted from the state saved with
-    /// either batch, the basal state is the one the batch reports - not the one before it.
-    /// This guards the restart round trip; it cannot fail deterministically with the state assigned after the emit: the
-    /// host reads the state asynchronously, so that race needs the delegate queue to run inside the window.
     func testRestartRightAfterTheHostStoredASuspendOrAResumeKeepsTheBasalState() throws {
         let state = activePatchState(patchId: 237, scheduledRate: 0.6, sequence: 513, reservoir: 143.95)
         state.basalDose = runningTempBasal(
@@ -299,8 +273,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertNil(commandResume())
         settle()
 
-        // With the suspend again - and the temp basal's final - which the state saved with their batch had yet to be
-        // confirmed: the same reports
         let resumed = try XCTUnwrap(delegate.batches.last)
         XCTAssertTrue(resumed.events.contains { $0.dose?.type == .resume })
         XCTAssertEqual(
@@ -313,10 +285,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.basalState, .active)
     }
 
-    /// Commands and statuses are stamped on the one monotonic clock, and it is the one that counts sleep
-    /// (`mach_continuous_time`), not the one that stops in it (`mach_absolute_time`, `systemUptime`): a phone with its
-    /// screen locked sleeps between the wakes that bring its statuses. The two read the same on a host that has not
-    /// slept since it booted.
     func testCommandsAndStatusesAreStampedOnTheClockThatCountsSleep() {
         let manager = MedtrumPumpManager(
             state: activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 100),
@@ -332,8 +300,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertGreaterThanOrEqual(TimeInterval.continuousUptime + 0.5, ProcessInfo.processInfo.systemUptime)
     }
 
-    /// Every field a dose keeps for its record and its final, through the property list the host saves the state in -
-    /// and the state's own new fields
     func testEveryNewFieldSurvivesARoundTrip() throws {
         let t0 = Date(timeIntervalSince1970: 1_785_630_000)
 
@@ -419,7 +385,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertTrue(restored.deliveryIsUncertain, "the unconfirmed temp basal")
     }
 
-    /// The answered bolus records saved with their patch starts, as builds before kept them, decode to their numbers
     func testAnsweredBolusRecordsSavedWithTheirStartsDecode() throws {
         var raw = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 124, reservoir: 100).rawValue
         raw["answeredBolusRecords"] = [
@@ -430,8 +395,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(MedtrumPumpState(rawValue: try roundTripped(raw)).answeredBolusRecords, [123, 124])
     }
 
-    /// A bolus final from our estimate saved before the possible record taken for its own was kept with it decodes, none
-    /// taken; one with it saves and decodes as it was
     func testBolusFinalWithoutRecordSavedWithoutTheRecordTakenDecodes() throws {
         let sentAt = Date.now.addingTimeInterval(-Self.hour)
         var raw = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 124, reservoir: 100).rawValue
@@ -450,10 +413,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertEqual(restored.bolusesFinalWithoutRecord.first?.taken, taken)
     }
 
-    /// The state an early build of patch records saved - its cursors and a temp basal's patch start, a bolus without
-    /// when it was sent, no session start - decodes without loss, and saves again as it was: its bolus with when it was
-    /// sent, its start; the session start unknown until a status names the newest record. The released driver's state,
-    /// keys and all: `ManagerUpgradeScenarioTests.testReleasedStateDecodesAndSavesAgainAsItWas`.
     func testStateSavedByAnEarlyPatchRecordsBuildDecodes() throws {
         let t0 = Date.now.addingTimeInterval(-Self.minute)
         let bolus: [String: Any] = [
@@ -537,15 +496,12 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         XCTAssertNil(saved["unconfirmedTempBasal"])
         XCTAssertNil(saved["pendingBolus"])
 
-        // A bolus without a send time still has a deadline - from its start
         XCTAssertEqual(
             running.deliveryDeadline(of: running.snapshot),
             t0.addingTimeInterval(3 * Self.minute + UnfinalizedDose.deliveryGrace)
         )
     }
 
-    /// AndroidAPS's policy for records that can't be read: asked for once more, then skipped; two skipped in a row end
-    /// the run; a timeout ends it with the record left for the next run
     func testRecordsThatCannotBeReadAreSkippedOrLeftForTheNextRun() {
         let state = activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 945, reservoir: 75)
         state.syncedSequenceNumber = 940
@@ -568,7 +524,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         link.script(CommandType.GET_RECORD, .garbled(record943))
         syncRecords()
 
-        // 941 skipped, 942 read, 943 and 944 skipped - two in a row: 945 is not asked for
         XCTAssertEqual(link.writtenCommands.count, 7)
         XCTAssertEqual(pumpManager.state.syncedSequenceNumber, 944)
         XCTAssertEqual(pumpManager.recordStore.records.map(\.id), [942])

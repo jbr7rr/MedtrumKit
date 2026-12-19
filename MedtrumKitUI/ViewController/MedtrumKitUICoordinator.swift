@@ -112,13 +112,10 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
             return [.patchActivationScreen]
         }
 
-        // Running with no session: activated, its answer lost, the sheet dismissed - back to the activation, whose retry
-        // starts the session. Nothing else does, but a status after it (`MedtrumPumpManager.startSessionOfActivatedPatchSoon`).
         if pumpManager.state.isActivatedWithNoSession {
             return [.patchActivationScreen]
         }
 
-        // running or terminated
         return [.settingsScreen]
     }
 
@@ -326,7 +323,6 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
             return hostingController(
                 rootView: PumpRecordsView(
                     viewModel: viewModel,
-                    // The store is observed directly - a nested ObservableObject would not republish
                     store: pumpManager?.recordStore ?? PumpRecordStore()
                 ),
                 title: "Patch Records"
@@ -360,7 +356,9 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
 
     private func pumpRemoval() {
         pumpManager?.pumpDelegate.notify { delegate in
-            delegate?.retractAlert(identifier: MedtrumAlert.patchExpiredNotification(after: .hours(1)).alert.identifier)
+            Task {
+                await delegate?.retractAlert(identifier: MedtrumAlert.patchExpiredNotification(after: .hours(1)).alert.identifier)
+            }
         }
 
         guard let completionDelegate = self.completionDelegate, let pumpManager = self.pumpManager else {
@@ -368,11 +366,10 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
         }
 
         pumpManager.forgetBluetoothManager()
-        pumpManager.notifyDelegateOfDeactivation {
-            DispatchQueue.main.async {
-                self.pumpManager = nil
-                completionDelegate.completionNotifyingDidComplete(self)
-            }
+        Task {
+            await pumpManager.delete()
+            self.pumpManager = nil
+            completionDelegate.completionNotifyingDidComplete(self)
         }
     }
 }

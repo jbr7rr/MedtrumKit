@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Every record kept of one patch - the current one, or the one before - newest first, laid out as the records screen
-/// lays out its newest 200. For the current patch, the missing records can be read off the patch, when asked.
 struct PatchHistoryView: View {
     @ObservedObject var viewModel: PatchHistoryViewModel
     @State private var isSharePresented = false
@@ -46,7 +44,6 @@ struct PatchHistoryView: View {
                 if !viewModel.records.isEmpty {
                     Button {
                         Task {
-                            // Presented once the file has been looked for, off the main queue
                             let urls = await viewModel.prepareShare()
                             isSharePresented = !urls.isEmpty
                         }
@@ -93,7 +90,6 @@ struct PatchHistoryView: View {
             }
         }
         .listStyle(InsetGroupedListStyle())
-        // Reads the file only: a fill takes the link, and starts only when asked
         .task {
             await viewModel.load()
         }

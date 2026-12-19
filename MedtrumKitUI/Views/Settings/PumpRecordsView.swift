@@ -1,9 +1,5 @@
 import SwiftUI
 
-/// Diagnostic screen: the doses we are tracking, next to the records the patch has written.
-///
-/// Strings here are deliberately not localized - this exists to make the record matching work
-/// debuggable while it is being built, and the layout will keep changing until it settles.
 struct PumpRecordsView: View {
     @ObservedObject var viewModel: PumpRecordsViewModel
     @ObservedObject var store: PumpRecordStore
@@ -186,7 +182,6 @@ struct PumpRecordsView: View {
         }
     }
 
-    /// One report of a dose, inside its group: when it went out and what it said
     @ViewBuilder private func reportLine(_ report: EmittedDose) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {

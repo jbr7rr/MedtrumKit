@@ -1,6 +1,5 @@
 import Foundation
 
-/// What the history screen reads: the manager - or a fake, in tests
 protocol PatchHistorySource: AnyObject {
     func historyRecords(forPatch patchId: UInt64) async -> [StoredRecord]
     func missingRecordSequences(forPatch patchId: UInt64) async -> [Int]
@@ -10,14 +9,7 @@ protocol PatchHistorySource: AnyObject {
 
 extension MedtrumPumpManager: PatchHistorySource {}
 
-/// Backs the history screen of one patch - the current one, or the one before: every record kept in its file
-/// (`PatchRecordHistory`), newest first, and how many numbers have none.
-///
-/// For the current patch, the missing records can be read off the patch (`fillRecordHistory`): only when asked, a page
-/// at a time until every missing one was asked for or the manager stops - never as the screen appears, as it takes the
-/// link. Leaving the screen stops it after the page being read.
 @MainActor final class PatchHistoryViewModel: ObservableObject {
-    /// How far a fill is: the numbers asked for so far, of the ones missing as it began
     struct Progress: Equatable {
         let asked: Int
         let missing: Int
@@ -26,21 +18,13 @@ extension MedtrumPumpManager: PatchHistorySource {}
     let patchId: UInt64
     let isCurrentPatch: Bool
 
-    /// Newest first, one per number - a number kept without its record included, `isRecord` false
     @Published private(set) var records: [StoredRecord] = []
-    /// The numbers with nothing kept, from 1 on
     @Published private(set) var missing: [Int] = []
-    /// The file has been read once
     @Published private(set) var isLoaded = false
-    /// A fill runs. Nil, none.
     @Published private(set) var progress: Progress?
-    /// Why the last fill stopped, in words. Nil, none ran - or one runs.
     @Published private(set) var stopLine: String?
-    /// The fill was stopped - Stop, or the screen left - and the page in flight is still being read
     @Published private(set) var isStopping = false
-    /// This patch's file, looked for off the main queue: nil until it has been - see `prepareShare`
     @Published private(set) var shareURLs: [URL]?
-    /// The file is being looked for, to share it
     @Published private(set) var isPreparingShare = false
 
     let dateFormatter: DateFormatter = {
@@ -66,7 +50,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
         records.count - recordCount
     }
 
-    /// "N records · M missing" - and how many could not be read, if any
     var countsLine: String {
         var line = String(
             localized: "\(recordCount) records · \(missing.count) missing",
@@ -81,7 +64,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
         return line
     }
 
-    /// The missing records can be read: the current patch's, some missing, no fill running
     var canReadMissing: Bool {
         isCurrentPatch && !missing.isEmpty && progress == nil
     }
@@ -99,7 +81,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
         )
     }
 
-    /// The file read again - as the screen appears, and after each page of a fill. Reads nothing off the patch.
     func load() async {
         guard let source else {
             isLoaded = true
@@ -112,12 +93,10 @@ extension MedtrumPumpManager: PatchHistorySource {}
         isLoaded = true
     }
 
-    /// The user asked to read the missing records: pages until every missing one was asked for, or a stop
     func readMissing() {
         guard canReadMissing, fillTask == nil else {
             return
         }
-        // Shown at once: one fill at a time
         progress = Progress(asked: 0, missing: missing.count)
         fillTask = Task { [weak self] in
             await self?.fill()
@@ -125,7 +104,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
         }
     }
 
-    /// The screen went away - or the user stopped it: no page after the one being read
     func stopReading() {
         guard let fillTask, !fillTask.isCancelled else {
             return
@@ -135,7 +113,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
     }
 
     func fill() async {
-        // Before anything returns: a progress shown - by `readMissing` - never outlives the fill
         defer {
             progress = nil
             isStopping = false
@@ -154,7 +131,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
             asked += pageAsked
             await load()
 
-            // A page in full, and more to read: the next - unless one asked for nothing, which would never end
             guard page.stop == .limitReached, pageAsked > 0 else {
                 stopLine = Self.line(for: page.stop)
                 return
@@ -163,7 +139,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
         }
     }
 
-    /// Why a fill stopped, in words - not an alarm: nothing of the dosing depends on it
     static func line(for stop: RecordHistoryFill.Stop) -> String {
         switch stop {
         case .done,
@@ -184,8 +159,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
         }
     }
 
-    /// This patch's file, written out first - nothing if it has none. Looked for off the main queue: what is queued for
-    /// the file is written first, waiting for the history's queue.
     @discardableResult func prepareShare() async -> [URL] {
         guard let source else {
             shareURLs = []
@@ -196,8 +169,6 @@ extension MedtrumPumpManager: PatchHistorySource {}
             isPreparingShare = false
         }
         let patchId = patchId
-        // Safe to hand to another queue: the manager is used across queues by design, and `recordHistoryFilesForSharing`
-        // reads the files on the history's own queue (`PatchRecordHistory.files`), waiting for it
         let sendable = UncheckedSendable(source)
         let urls = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {

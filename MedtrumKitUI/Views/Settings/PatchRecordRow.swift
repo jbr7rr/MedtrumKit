@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// One record of the patch, as the records screen and the history screen show it: its number and what it is, when the
-/// event started by the patch, its fields, and what the syncer made of it.
-///
-/// A number kept without its record - unreadable, or answered with another record - is shown dimmed as that, never as an
-/// event.
 struct PatchRecordRow: View {
     let title: String
     let time: String?
@@ -12,9 +7,7 @@ struct PatchRecordRow: View {
     let outcome: String?
     let isPlaceholder: Bool
 
-    /// A record the sync read, from the in-memory list of the records screen
     init(_ record: StoredPumpRecord, dateFormatter: DateFormatter) {
-        // An event record by what it is - "Reservoir empty", "Base: ..." - the rest by kind
         title = "#\(record.id)  \(record.label ?? record.kind)"
         time = record.eventDate.map { dateFormatter.string(from: $0) }
         summary = record.summary
@@ -22,7 +15,6 @@ struct PatchRecordRow: View {
         isPlaceholder = false
     }
 
-    /// A record of a patch's history file - or a number kept without its record
     init(_ record: StoredRecord, dateFormatter: DateFormatter) {
         if record.isRecord {
             title = "#\(record.sequence)  \(record.label ?? record.kind)"
@@ -73,7 +65,6 @@ struct PatchRecordRow: View {
 
     private func outcomeColor(_ outcome: String) -> Color {
         if isPlaceholder || outcome == PatchRecordHistory.historyReadOutcome {
-            // Matched to nothing, by design: not a finding
             return .secondary
         }
         return outcome == "unmatched" ? .orange : .green

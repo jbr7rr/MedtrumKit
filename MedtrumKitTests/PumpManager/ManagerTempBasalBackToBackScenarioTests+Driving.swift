@@ -5,8 +5,6 @@ import XCTest
 extension ManagerTempBasalBackToBackScenarioTests {
     // MARK: - Driving
 
-    /// `rate` U/h of ours, 30 min, running for 20 min from `start1`, every record read up to `sequence` - the patch clock
-    /// `end1` plus `patchAhead` now
     @discardableResult func runFirst(
         patchId: UInt64 = ManagerTempBasalBackToBackScenarioTests.patchId,
         sequence: Int = 130,
@@ -23,8 +21,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         return tempBasal
     }
 
-    /// The answers to replacing the `n`th temp basal: 1, the 1.2 U/h one at `end1` for 0.5 U/h (its record 131, the
-    /// scheduled second 132); 2, the 0.5 U/h one at `end2` for 0.8 U/h (133, 134)
     func scriptReplacement(of n: Int, patchId: UInt64 = ManagerTempBasalBackToBackScenarioTests.patchId, rate: Double? = nil) {
         let (end, record, defaultRate) = n == 1 ? (Self.end1, 131, 0.5) : (Self.end2, 133, 0.8)
         let rate = rate ?? defaultRate
@@ -68,14 +64,12 @@ extension ManagerTempBasalBackToBackScenarioTests {
         )
     }
 
-    /// The second of scheduled basal between a cancel at `at` and the set after it
     func scheduledSecond(sequence: Int, at: Date) -> [String] {
         PatchBytes.basalRecord(
             sequence: sequence, patchId: Self.patchId, type: .STANDARD, start: at, end: at.addingTimeInterval(1), rate: 0.7, delivered: 0
         )
     }
 
-    /// Records 131 - 133: the first temp basal, the scheduled second, the second temp basal
     func recordsThroughTheSecond(
         delivered: Double,
         rate: Double = 0.5,
@@ -89,21 +83,17 @@ extension ManagerTempBasalBackToBackScenarioTests {
         ]
     }
 
-    /// The SET_BOLUS answer: record `record`, started at `start`
     func bolusAnswer(record: Int, start: Date) -> [String] {
         let body = UInt64(record).toData(length: 2) + Self.patchId.toData(length: 2) + start.toMedtrumSeconds()
         return PatchBytes.answer(command: CommandType.SET_BOLUS, body: body)
     }
 
-    /// The patch's notification of the running bolus complete at `delivered`, naming `record` the newest
     func completion(delivered: Double, record: Int) -> String {
         let storage = UInt64(record).toData(length: 2) + Self.patchId.toData(length: 2)
         return "200211" + "80" + UInt64((delivered / 0.05).rounded()).toData(length: 2).hexEncodedString() +
             storage.hexEncodedString() + "0000000000"
     }
 
-    /// The patch's heartbeat naming its newest record, then what `PeripheralManager.considerFullSync` does between full
-    /// syncs
     func heartbeat() {
         confirmRecordSequence()
         if pumpManager.heartbeatSync() == .records {
@@ -115,8 +105,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         PatchBytes.basalNotification(type: .ABSOLUTE_TEMP, sequence: sequence, patchId: Self.patchId, start: start, rate: rate)
     }
 
-    /// The patch's notification that it halted delivery, in `state`, naming `newestRecord`, with when it halted - or
-    /// without, as for a halt of its own
     func halt(_ state: PatchState, at: Date?, newestRecord: Int) -> String {
         let storage = UInt64(newestRecord).toData(length: 2) + Self.patchId.toData(length: 2)
         guard let at else {
@@ -125,7 +113,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         return (Data([state.rawValue, 0x01, 0x01]) + at.toMedtrumSeconds() + storage).hexEncodedString()
     }
 
-    /// The first batch that carries `final`
     func batchIndex(ofFinal final: DoseEntry) -> Int? {
         delegate.batches.firstIndex { batch in
             batch.events.contains { $0.dose?.syncIdentifier == final.syncIdentifier && $0.dose?.isMutable == false }

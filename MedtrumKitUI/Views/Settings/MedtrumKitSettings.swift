@@ -69,7 +69,6 @@ struct MedtrumKitSettings: View {
         )
     }
 
-    /// What the warnings of uncertain delivery were about, and how each was settled
     private var uncertainDeliveries: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Uncertain delivery", comment: "title for the uncertain delivery notice")
@@ -246,9 +245,6 @@ struct MedtrumKitSettings: View {
                         }
                     }
 
-                    // Always present, disabled when there is no temp basal to stop. Showing it only
-                    // while one runs made every row below shift as temp basals came and went, so a tap
-                    // aimed at Sync could land here and cancel a temp basal instead.
                     Button(action: {
                         viewModel.showingStopTempBasalConfirmation = true
                     }) {

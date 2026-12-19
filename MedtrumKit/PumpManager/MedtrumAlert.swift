@@ -74,8 +74,6 @@ enum MedtrumAlert {
         )
     }
 
-    /// A stall is what the patch raises nothing for: not to be muted - Trio mutes every alert below critical while
-    /// snoozed
     private var interruptionLevel: Alert.InterruptionLevel {
         switch self {
         case .bolusStalled:
@@ -143,19 +141,16 @@ enum MedtrumAlert {
                 alertIdentifier: "com.nightscout.medtrumkit.bolus-counted-as-delivered"
             )
         case let .bolusCountedAsDeliveredAtSessionEnd(_, sentAt):
-            // One for each: several - one running, one out - are not one notification
             return Alert.Identifier(
                 managerIdentifier: MedtrumAlert.managerIdentifier,
                 alertIdentifier: "com.nightscout.medtrumkit.bolus-counted-at-session-end.\(Int(sentAt.timeIntervalSince1970))"
             )
         case let .bolusNotCounted(_, at):
-            // One for each: they are told of once
             return Alert.Identifier(
                 managerIdentifier: MedtrumAlert.managerIdentifier,
                 alertIdentifier: "com.nightscout.medtrumkit.bolus-not-counted.\(Int(at.timeIntervalSince1970))"
             )
         case let .bolusMiscounted(_, _, at):
-            // One for each: they are told of once
             return Alert.Identifier(
                 managerIdentifier: MedtrumAlert.managerIdentifier,
                 alertIdentifier: "com.nightscout.medtrumkit.bolus-miscounted.\(Int(at.timeIntervalSince1970))"

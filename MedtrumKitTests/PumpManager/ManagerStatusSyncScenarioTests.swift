@@ -2,20 +2,10 @@ import LoopKit
 @testable import MedtrumKit
 import XCTest
 
-/// A full status sync driven through the manager, pinning down what the driver does today (b557739).
-/// Bytes are from the user's MedtrumKit logs, cited by the line in the merged analysis log `user.txt`.
 final class ManagerStatusSyncScenarioTests: MedtrumManagerTestCase {
-    /// 2026-08-02 02:36:36 - 02:36:54 (`user.txt:25821-25852`), patch 237, while 2.1 U/h runs: the
-    /// session's periodic full sync, as `PeripheralManager.considerFullSync` runs it - the Synchronize
-    /// answer, the patch time (stale), then the records the patch has written so far.
-    ///
-    /// `syncPumpData` would be the manager's own way in, but in the simulator it never touches the link
-    /// (`#if targetEnvironment(simulator)`), so this drives the steps `considerFullSync` takes instead.
     func testFullStatusSyncThenRecords() {
         let state = activePatchState(patchId: 237, scheduledRate: 0.6, sequence: 2, reservoir: 184.65)
         state.syncedSequenceNumber = 0
-        // Taken up with the two written before it: the bolus of record 3 after them is no dose of this state's - the user
-        // is told to add it
         state.sessionStartSequence = 2
         state.pumpTimeSyncedAt = Date.now.addingTimeInterval(-Self.hour)
         let tempBasal = runningTempBasal(rate: 2.1, startedAgo: 4 * Self.minute, duration: 30 * Self.minute)
@@ -24,7 +14,6 @@ final class ManagerStatusSyncScenarioTests: MedtrumManagerTestCase {
         makeManager(state)
 
         link.script(CommandType.GET_TIME, fragments: "0d0b110000008b36ab1778002a00")
-        // 1: time sync (not decoded), 2: the scheduled basal before the temp basal, 3: a 0.2 U bolus
         link.script(
             CommandType.GET_RECORD,
             fragments: "236312010000aa1c05ff9e75aef7ed000100afd8",
@@ -57,7 +46,6 @@ final class ManagerStatusSyncScenarioTests: MedtrumManagerTestCase {
         }
         settle()
 
-        // The status
         let synced = pumpManager.state
         XCTAssertEqual(synced.pumpState, .active)
         XCTAssertEqual(synced.basalState, .tempBasal)
@@ -67,11 +55,8 @@ final class ManagerStatusSyncScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(synced.patchActivatedAt, Date(timeIntervalSince1970: 1_785_630_530))
         XCTAssertGreaterThanOrEqual(synced.lastSync, syncedFrom)
 
-        // The running temp basal had no patch start yet, so it takes the one the status reports
         XCTAssertEqual(synced.basalDose.pumpStartTime, Date(timeIntervalSince1970: 1_785_630_744))
 
-        // A full status reports the running dose again, replacing what the host holds. Its bolus field
-        // repeats the completion of the 0.2 U bolus before it, which - with no bolus running - is ignored.
         XCTAssertEqual(delegate.batches.count, 1)
         let batch = delegate.batches.first
         XCTAssertEqual(batch?.replacePendingEvents, true)
@@ -80,15 +65,12 @@ final class ManagerStatusSyncScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(batch?.events.first?.dose?.startDate, tempBasal.startDate)
         XCTAssertGreaterThanOrEqual(batch?.lastReconciliation ?? .distantPast, syncedFrom)
 
-        // The reservoir changed on a full sync, so it is reported - rounded to one decimal
         XCTAssertEqual(delegate.reservoirReads.count, 1)
         XCTAssertEqual(delegate.reservoirReads.first?.units ?? 0, 184.5, accuracy: 0.001)
 
-        // The patch time
         XCTAssertEqual(synced.pumpTime, Date(timeIntervalSince1970: 1_785_630_987))
         XCTAssertGreaterThanOrEqual(synced.pumpTimeSyncedAt, syncedFrom)
 
-        // The records: everything up to the 3 the status reports, oldest first
         XCTAssertEqual(
             link.writtenCommands,
             [CommandType.GET_TIME, CommandType.GET_RECORD, CommandType.GET_RECORD, CommandType.GET_RECORD]

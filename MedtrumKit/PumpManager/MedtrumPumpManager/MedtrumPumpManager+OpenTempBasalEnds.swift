@@ -3,22 +3,6 @@ import LoopKit
 public extension MedtrumPumpManager {
     // MARK: - Temp basals ended back to back
 
-    /// A temp basal of ours that a new one replaced back to back ends open: the host is told it ended where the new one
-    /// started - exactly there, the same instant, so it has nothing to fill between the two - mutable until its records
-    /// are read. Loop takes basal doses as final in order, and moves past a temp basal still mutable once anything
-    /// immutable after it is stored - a temp basal's final, the scheduled basal it fills a gap with, a suspend: so these
-    /// go final in order, the oldest first, in the batch that carries the next or an earlier one - never one before an
-    /// older one (`finalize`). Every replacing batch carries those not final yet, mutable (`emitPumpEvents`).
-    ///
-    /// Their records are read once the command is over (`readOpenTempBasalEndsSoon`), or by any record sync: each one
-    /// read is kept on the temp basal it is a part of, which goes final from them once they add up to where it ended -
-    /// in its end where the next one started, the amount the patch's (`settleOpenTempBasalEnds`). From our estimate once
-    /// its last record is read past without that, once it cannot be told by its records at all, after
-    /// `openTempBasalEndMaximumWait` - or before anything that leaves a gap or a dose of another kind after them goes out:
-    /// a temp basal that ends with one reads their records with its own, and they go final with it
-    /// (`settleTempBasalEnd`). The patch session ending finalizes them with everything else.
-    ///
-    /// Saved with the doses: a restart reads them as ever. Only under `doseReportLock`.
     internal var openTempBasalEnds: [UnfinalizedDose] {
         state.awaitingRecord.filter { dose in
             let ended = dose.snapshot
@@ -26,20 +10,14 @@ public extension MedtrumPumpManager {
         }.sorted { $0.startDate < $1.startDate }
     }
 
-    /// Whether any temp basal ended open is waiting on its records
     internal var hasOpenTempBasalEnds: Bool {
         doseReportLock.withLock { !openTempBasalEnds.isEmpty }
     }
 
-    /// Whether `ended`, a temp basal ended open within `openTempBasalEndReadDelay` of `checkedAt`, has its first read
-    /// still to come from the command that ended it (`readOpenTempBasalEndsSoon`) - the loop's bolus right behind it
-    /// first. Past that, any sync reads it, its other bounds as ever.
     internal func awaitsItsReadAfterTheCommand(_ ended: UnfinalizedDose.State, at checkedAt: Date) -> Bool {
         guard ended.endedOpen, !ended.isFinalized, let finishedAt = ended.finishedAt else {
             return false
         }
-        // The read it waits for goes by the monotonic clock: a wall clock set back since - the age negative - excludes
-        // nothing
         let age = checkedAt.timeIntervalSince(finishedAt)
         return age >= 0 && age < openTempBasalEndReadDelay
     }
@@ -47,9 +25,6 @@ public extension MedtrumPumpManager {
     /// How long a temp basal ended open waits for its records at most, read or not: its final is not put off further
     internal static let openTempBasalEndMaximumWait: TimeInterval = awaitingRecordTimeout
 
-    /// `dose`, the running temp basal, ended open at `endedAt` - see `openTempBasalEnds` - its last record `lastRecord`,
-    /// ending at `patchEnd` on the patch clock, where known. The caller replaces `state.basalDose`. Only under
-    /// `doseReportLock`.
     internal func endOpen(_ dose: UnfinalizedDose, at endedAt: Date, patchEnd: Date?, lastRecord: Int?) {
         guard dose.endOpen(at: endedAt, patchEnd: patchEnd, endRecord: lastRecord, at: now()) else {
             return
@@ -67,14 +42,10 @@ public extension MedtrumPumpManager {
         )
     }
 
-    /// Whether `dose`, ended open, can be told by its records at all: a patch start to begin at, where it ended on the
-    /// patch clock, its last record named
     private static func isReadable(_ ended: UnfinalizedDose.State) -> Bool {
         !ended.recordMatchDisabled && ended.pumpStartTime != nil && ended.patchEndTime != nil && ended.endRecord != nil
     }
 
-    /// What the records of `dose`, ended open - the parts kept on it, and `records` - show it delivered: nil if they do
-    /// not add up to where it ended, or it can't be told by its records - see `tempBasalParts`
     internal func openTempBasalParts(
         of dose: UnfinalizedDose,
         in records: [GetRecordResponse] = [],
@@ -92,8 +63,6 @@ public extension MedtrumPumpManager {
         return parts
     }
 
-    /// Fixes the final of `dose`, ended open, from `parts` of its records: what they delivered, its end where the next one
-    /// started. Only under `doseReportLock`; the caller hands the final over.
     internal func finalizeOpen(
         _ dose: UnfinalizedDose,
         from parts: (delivered: Double, duration: TimeInterval, sequences: [Int], end: Date)
@@ -106,9 +75,6 @@ public extension MedtrumPumpManager {
                 "where the next one started"
         )
 
-        // Its records end well before the next one started - more than a cancel, the hand-over and a set take: the patch
-        // had stopped it before, which the cancel's answer did not tell. It ends where they do: the host fills the
-        // schedule up to the next one's start, exactly - which still starts past everything final.
         let recorded = dose.startDate.addingTimeInterval(parts.duration)
         if let next = ended.observedEndDate, parts.duration >= Self.shortestComputedDuration, !ended.firstSegmentUncertain,
            next.timeIntervalSince(recorded) > Self.openRecordShortfallTolerance
@@ -129,9 +95,6 @@ public extension MedtrumPumpManager {
     /// ends where its records do, the schedule after it - as the patch ran it, waiting for the set.
     internal static let openRecordShortfallTolerance: TimeInterval = 20
 
-    /// Finalizes the temp basals ended open that can be, the oldest first, up to the first that has to wait - see
-    /// `openTempBasalEnds` - every record up to `readThrough` read, or the cursor's. Returns their finals. Only under
-    /// `doseReportLock`; the caller hands them over.
     internal func settleOpenTempBasalEnds(readThrough: Int? = nil) -> [NewPumpEvent] {
         let readUpTo = max(state.syncedSequenceNumber, readThrough ?? 0)
         let checkedAt = now()
@@ -156,7 +119,6 @@ public extension MedtrumPumpManager {
                     reason = "no record of its end is known"
                 }
             } else if let endRecord = ended.endRecord, endRecord <= readUpTo {
-                // Logged, why not
                 _ = openTempBasalParts(of: dose, logging: true)
                 reason = "its records up to \(endRecord) were read, and do not add up to it"
             } else if let finishedAt = ended.finishedAt,
@@ -167,9 +129,6 @@ public extension MedtrumPumpManager {
                 break
             }
 
-            // A temp basal whose command went unanswered, started before it, still unsettled: its final - from a record
-            // read later - would go out behind this one's, which the host may then drop. This one waits for it, up to
-            // `awaitingRecordMaximumWait`.
             if let pending = state.unconfirmedTempBasal, pending.startDate < dose.startDate, let finishedAt = ended.finishedAt,
                checkedAt.timeIntervalSince(finishedAt) < Self.awaitingRecordMaximumWait
             {
@@ -188,14 +147,10 @@ public extension MedtrumPumpManager {
         return events
     }
 
-    /// The finals of every temp basal ended open, from our estimate, the oldest first - for a temp basal after them that
-    /// goes final so, its records not read on the way. Only under `doseReportLock`; the caller hands them over.
     internal func openTempBasalEndsFromEstimate(because reason: String) -> [NewPumpEvent] {
         openTempBasalEnds.compactMap { estimateFinal($0, because: reason) }
     }
 
-    /// Record sync: every record up to `sequence` was read, or given up on - the temp basals ended open that this settles
-    /// go final, and out. Before the cursor moves past it.
     internal func settleOpenTempBasalEndsRead(through sequence: Int) {
         doseReportLock.withLock {
             let events = settleOpenTempBasalEnds(readThrough: sequence)
@@ -205,9 +160,6 @@ public extension MedtrumPumpManager {
         }
     }
 
-    /// `record` is of a part of a temp basal of ours that ended open: of this patch, at its rate, starting on its patch
-    /// start or where the part kept before it ended. Kept on it - and the temp basals ended open settled, it among them
-    /// if its parts now add up to where it ended. Only under `doseReportLock`.
     internal func keepPartOfOpenTempBasal(_ record: BasalRecord, response: GetRecordResponse) -> String? {
         guard RecordSyncer.isSamePatch(response.patchId, state.patchId.toUInt64()) else {
             return nil
@@ -216,8 +168,6 @@ public extension MedtrumPumpManager {
         let tolerance = RecordSyncer.tempBasalStartTolerance
         for dose in openTempBasalEnds {
             let ended = dose.snapshot
-            // Its own records only: numbered up to its last, and none once they reach where it ended - the next one's, at
-            // the same rate, may start right there
             guard !ended.recordMatchDisabled, let pumpStartTime = ended.pumpStartTime,
                   RecordSyncer.steps(record.rate) == RecordSyncer.steps(dose.value),
                   ended.endRecord.map({ response.sequence <= $0 }) ?? true
@@ -262,18 +212,12 @@ public extension MedtrumPumpManager {
         return nil
     }
 
-    /// The newest record the temp basals ended open wait on: the last one of the latest. Nil, none waits.
     internal var lastRecordOfOpenTempBasalEnds: Int? {
         doseReportLock.withLock {
             (openTempBasalEnds + [state.unconfirmedTempBasal].compactMap { $0 }).compactMap { $0.snapshot.endRecord }.max()
         }
     }
 
-    /// Reads the records of the temp basals ended open (`openTempBasalEnds`), up to the newest one they wait on, off the
-    /// command's thread: `openTempBasalEndReadDelay` from now, once no command is in flight - the loop's bolus, right behind
-    /// the temp basal that ended the last of them, has the link first, and is held up by no record. As a record sync
-    /// does: not while a bolus runs, and yielding to a command between two records - what is not read now, a later sync
-    /// reads.
     internal func readOpenTempBasalEndsSoon(after delay: TimeInterval? = nil) {
         let delay = delay ?? openTempBasalEndReadDelay
         let read = { [weak self] in
@@ -289,7 +233,6 @@ public extension MedtrumPumpManager {
             guard !self.backgroundReadsStopped.value, let through = self.lastRecordOfOpenTempBasalEnds else {
                 return
             }
-            // No record is read while a bolus runs: once it is over (`notifyStateDidChange`)
             let bolusRuns = self.doseReportLock.withLock { () -> Bool in
                 guard self.state.bolusDose != nil else {
                     return false
@@ -311,17 +254,13 @@ public extension MedtrumPumpManager {
         }
     }
 
-    /// For tests: the reads queued on `tempBasalEndQueue` - after a delay, behind a command or a bolus - give up, and none
-    /// starts from here on: none outlives the scenario that queued it, into the record sync's run state of the next
     internal func stopBackgroundReads() {
         backgroundReadsStopped.value = true
         tempBasalEndQueue.sync {}
     }
 
-    /// The bolus a read of the temp basals ended open waited for is over: read them now, once
     internal func readOpenTempBasalEndsAfterBolus() {
         let due = doseReportLock.withLock { () -> Bool in
-            // A temp basal's records read as it ended - a halt with the bolus's completion: theirs read with them
             guard openTempBasalEndReadAwaitsBolus, state.bolusDose == nil, pendingTempBasalEndStorage == nil else {
                 return false
             }

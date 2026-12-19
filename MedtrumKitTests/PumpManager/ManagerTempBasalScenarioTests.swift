@@ -2,12 +2,7 @@ import LoopKit
 @testable import MedtrumKit
 import XCTest
 
-/// Temp basal scenarios driven through the manager: commands, statuses, records, and what the host is told.
-/// Bytes are from the user's MedtrumKit logs, cited by the line in the merged analysis log `user.txt` or the
-/// record-reading log `aug12.txt`. Records no log has are built with `PatchBytes`.
 final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
-    /// 2026-08-02 02:32:37 (`user.txt:25803-25806`), patch 237 minutes after activation: 2.1 U/h for
-    /// 30 min over the scheduled 0.6 U/h
     func testTempBasalOverTheSchedule() {
         makeManager(activePatchState(patchId: 237, scheduledRate: 0.6, sequence: 1, reservoir: 184.85))
 
@@ -22,7 +17,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(delegate.batches.count, 1)
         let batch = delegate.batches.first
         XCTAssertEqual(batch?.replacePendingEvents, true)
-        // Only the temp basal: the scheduled basal it interrupts has no event of its own to end
         XCTAssertEqual(batch?.events.map(\.dose?.type), [.tempBasal])
 
         let dose = batch?.events.first?.dose
@@ -39,15 +33,10 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
             return
         }
 
-        // The answer's start time becomes the dose's patch start. Its record number (2) is the record the
-        // patch wrote for the scheduled segment this ended - adopted as the newest record.
         XCTAssertEqual(pumpManager.state.basalDose.pumpStartTime, Date(timeIntervalSince1970: 1_785_630_744))
         XCTAssertEqual(pumpManager.state.currentSequenceNumber, 2)
     }
 
-    /// 2026-07-31 22:52:34 - 22:52:38 (`user.txt:16914-16920`), patch 236: a zero temp for 30 min while
-    /// 0.65 U/h runs - which is a cancel, then a set - then, once the command is over, the record the cancel named
-    /// (built: no log has it)
     func testTempBasalReplacesARunningOne() {
         let state = activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 490, reservoir: 119.7)
         let previous = runningTempBasal(
@@ -71,8 +60,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(link.writes.first?.encoded(sequence: 0x07), "05190700c500")
         XCTAssertEqual(written(CommandType.SET_TEMP_BASAL)?.encoded(sequence: 0x08), "0a1808000600001e007900")
 
-        // The command's batch: the old temp basal ended where the new one starts, mutable, the new one running. The
-        // second or two of scheduled basal the patch ran between the cancel and the set is not reported.
         XCTAssertEqual(delegate.batches.count, 2)
         let batch = delegate.batches.first
         XCTAssertEqual(batch?.replacePendingEvents, true)
@@ -82,7 +69,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(open?.startDate, previous.startDate)
         XCTAssertEqual(open?.endDate, batch?.events.last?.dose?.startDate, "ended exactly where the new one starts")
 
-        // The read's: final from its record, the cancel's - 0.1 U - ending where the new one starts, which runs on
         XCTAssertEqual(delegate.batches.last?.events.map(\.dose?.type), [.tempBasal, .tempBasal])
         let ended = delegate.batches.last?.events.first?.dose
         XCTAssertEqual(ended?.isMutable, false)
@@ -101,12 +87,10 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
 
         XCTAssertEqual(pumpManager.state.basalState, .tempBasal)
         XCTAssertEqual(pumpManager.state.basalDose.pumpStartTime, Date(timeIntervalSince1970: 1_785_531_159))
-        // 491 from the cancel answer, then 492 from the set's - only 491 is read
         XCTAssertEqual(pumpManager.state.currentSequenceNumber, 492)
         XCTAssertEqual(pumpManager.state.syncedSequenceNumber, 491)
     }
 
-    /// The record the cancel of `user.txt:16917` named: the 0.65 U/h temp basal it ended, 10 min long
     private static let recordOfTheZeroTempsPredecessor = PatchBytes.basalRecord(
         sequence: 491,
         patchId: 236,
@@ -117,8 +101,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         delivered: 0.1
     )
 
-    /// A zero duration cancels the running temp basal. No log has one, so the answer is the cancel from
-    /// 2026-07-31 22:52:36 (`user.txt:16917`), patch 236, and the record it names is built.
     func testCancellingTheTempBasalGoesBackToTheSchedule() {
         let state = activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 490, reservoir: 119.7)
         let previous = runningTempBasal(
@@ -153,7 +135,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(ended?.deliveredUnits ?? 0, 0.1, accuracy: 0.001)
         XCTAssertEqual(pumpManager.state.syncedSequenceNumber, 491)
 
-        // The schedule's rate from now on - not the patch's start time from the cancel answer
         let scheduled = batch?.events.last?.dose
         XCTAssertEqual(scheduled?.unitsPerHour ?? 0, 0.7, accuracy: 0.001)
         XCTAssertGreaterThanOrEqual(scheduled?.startDate ?? .distantPast, commandedAt)
@@ -167,11 +148,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         }
     }
 
-    /// 2026-08-01 23:52:39 - 2026-08-02 00:23:05 (`aug12.txt:8584-8748`), patch 236: 0.85 U/h replaced by 0.6 U/h - a
-    /// cancel, then a set, both answered with the patch start of the segment they began. The records the patch then
-    /// wrote: the 0.85 U/h temp basal (944), which the cancel names and is read once the command is over - one more
-    /// round trip, which the command does not wait for - and the second of scheduled basal between the two commands
-    /// (945), left to the next sync.
     func testReplacedTempBasalIsFinalizedByItsRecord() {
         let state = activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 943, reservoir: 75)
         let previous = runningTempBasal(
@@ -204,8 +180,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.syncedSequenceNumber, 944)
         XCTAssertEqual(pumpManager.state.basalDose.pumpStartTime, Self.patchTime(397_086_765))
 
-        // The command's batch: the old one ended where the new one starts, mutable, the new one running - then the
-        // read's, the old one final
         XCTAssertEqual(delegate.batches.count, 2)
         XCTAssertEqual(delegate.batches.first?.events.map(\.dose?.unitsPerHour), [0.85, 0.6])
         let ended = delegate.batches.first?.events.first?.dose
@@ -214,8 +188,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(delegate.batches.first?.events.last?.dose?.isMutable, true)
         XCTAssertEqual(delegate.batches.last?.events.map(\.dose?.unitsPerHour), [0.85, 0.6])
 
-        // 944 starts on the patch start the set answered with, to the second: its record. 291 s, 0.1 U - by our
-        // estimate it would be 0.05 U.
         let final = finals(of: ended)
         XCTAssertEqual(final.count, 1)
         XCTAssertEqual(reports(of: .tempBasal).filter { $0.syncIdentifier == ended?.syncIdentifier }.count, 2, "mutable, then final")
@@ -227,7 +199,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.awaitingRecord.count, 0)
         XCTAssertEqual(pumpManager.recordStore.records.first?.outcome?.hasPrefix("finalized temp basal"), true)
 
-        // 945, the scheduled basal: logged only, by the next sync
         link.script(
             CommandType.GET_RECORD,
             fragments: "27637a010000aa2002ff9e75aef7ec00b1032b37",
@@ -244,10 +215,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.basalDose.type, .tempBasal, "the new one runs on")
     }
 
-    /// 2026-08-01 23:52:45 - 2026-08-02 00:07:42 (`aug12.txt:8590-8784`), patch 236: 0.6 U/h runs across patch-local
-    /// midnight (UTC+2), and the patch writes it as two records, 946 up to midnight and 949 after it, with a type-10
-    /// record and the TDD between them. The cancel names 949, four past the cursor: all four are read in the command,
-    /// and the temp basal is final from both halves - all of its 15 minutes, not the first half's 435 s.
     func testTempBasalAcrossPatchMidnightIsFinalizedFromBothItsRecords() {
         freezesManagerClock = true
         let state = activePatchState(patchId: 236, scheduledRate: 0.7, sequence: 945, reservoir: 74.9)
@@ -263,13 +230,11 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         alignPatchClock(state, patchTime: Self.patchTime(397_087_662))
         makeManager(state)
 
-        // 23:59:56: the patch shows the segment running from midnight - another segment, not ours: nothing changes
         link.notify("20080106b203ec00e011ab170c0000b203ec00")
         settle()
         XCTAssertEqual(delegate.batches.count, 0)
         XCTAssertEqual(pumpManager.state.basalDose.pumpStartTime, Self.patchTime(397_086_765))
 
-        // 00:07:39: cancelled - the answer names 949
         link.script(CommandType.CANCEL_TEMP_BASAL, fragments: "121967000000010e00b503ec00ae13ab17b500")
         for fragments in Self.recordsAcrossMidnight {
             link.script(CommandType.GET_RECORD, .fragments(fragments))
@@ -298,7 +263,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         assertOneFinal(of: final)
     }
 
-    /// `aug12.txt:8755-8784`: records 946 (0.6 U/h up to midnight), 947 (type 10), 948 (TDD), 949 (0.6 U/h from midnight)
     static let recordsAcrossMidnight = [
         ["27637b010000aa2002ff9e75aef7ec00b2032d14", "27637b0210ab17e011ab1706000c0002000c0047", "27637b033b9ebe1fcbb7"],
         ["2b637c010000aa240aff9e75aef7ec00b303e046", "2b637c0211ab177800ffffdaac963f2bd1043fe5", "2b637c03000000001c26d17892e8"],
@@ -314,10 +278,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         ["27637e010000aa2002ff9e75aef7ec00b503e021", "27637e0211ab17ae13ab1706000c0000000c00b3", "27637e035b7a87734e7c"]
     ]
 
-    /// 2026-09-03 22:35:33 - 22:36:06 (`user.txt:87370-87407`), patch 251: zero for 60 min over 0.2 U/h - the cancel
-    /// is answered, the set is not, and the patch never runs it: the reconnect's full status shows the scheduled
-    /// basal since the cancel. Kept unreported - it could be running, and have no record yet, until its planned end -
-    /// it is dropped once every record was read 15 min past that, never having reached the host.
     func testUnansweredTempBasalTheStatusesNeverShowIsDroppedUnreported() {
         startUnansweredTempBasal()
 
@@ -336,7 +296,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(uncertain.first?.phase, .notReported)
         XCTAssertEqual(pumpManager.state.basalState, .tempBasal, "it may be running: the next temp basal cancels first")
 
-        // The temp basal the cancel ended has its record, read by the sync after the commands; nothing else was written
         syncRecords()
         XCTAssertNotNil(pumpManager.state.unconfirmedTempBasal)
 
@@ -344,7 +303,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         syncRecords()
         XCTAssertNotNil(pumpManager.state.unconfirmedTempBasal, "it may run until its planned end, with no record before")
 
-        // The next loop's status: nothing written since
         advanceClock(by: 59 * Self.minute)
         confirmRecordSequence()
         syncRecords()
@@ -361,8 +319,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(uncertain.map(\.phase), [.settled(.neverRan)])
     }
 
-    /// The same unanswered set, the patch running it with no status showing it for 20 min, every record read: it may
-    /// still be running, so it has no record yet - kept. A status then shows it: reported from its start on.
     func testUnansweredTempBasalStillRunningIsKeptUntilAStatusShowsIt() {
         let sentAt = startUnansweredTempBasal()
         readTheCancelledTempBasalsRecord()
@@ -398,14 +354,10 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reported?.startDate, confirmed.startDate)
     }
 
-    /// The same unanswered set, kept for 20 min, then cancelled - answered with the scheduled basal from then, and the
-    /// record the patch wrote as the cancel ended it: the cancel is when it ended at the latest, and its record, read
-    /// right away, makes its one final report
     func testAnsweredCancelEndsTheUnansweredTempBasalAndItsRecordFinalizesIt() throws {
         startUnansweredTempBasal()
         readTheCancelledTempBasalsRecord()
 
-        // Up to the cancel at 1537 on the patch clock: 1201 s after the cancel's segment before the unanswered set (336)
         advanceClock(by: 20 * Self.minute + 1)
         syncRecords()
         XCTAssertNotNil(pumpManager.state.unconfirmedTempBasal)
@@ -419,14 +371,12 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
             patchId: 251,
             start: cancelledAt
         ))
-        // The record the cancel names, had the unanswered one run, read after the command: not yet written here
         link.script(CommandType.GET_RECORD, .timeout)
         XCTAssertNil(commandTempBasal(0, duration: 0))
         settle()
 
         let pending = try XCTUnwrap(pumpManager.state.unconfirmedTempBasal)
         XCTAssertEqual(pending.snapshot.laterSegmentStart, cancelledAt)
-        // From the cancel's segment before it went out, on each clock alone
         let basalBefore = try XCTUnwrap(pending.snapshot.basalBefore)
         let basalBeforeOnPatch = try XCTUnwrap(pending.snapshot.basalBeforeOnPatch)
         XCTAssertEqual(
@@ -460,13 +410,10 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(uncertain.first?.delivered, 0)
     }
 
-    /// The same, the cancel's answer carrying no new record: it is dropped 15 min after the cancel with every record
-    /// read - not 15 min after its planned end
     func testUnansweredTempBasalWithNoRecordIsDroppedFifteenMinutesAfterTheCancel() {
         startUnansweredTempBasal()
         readTheCancelledTempBasalsRecord()
 
-        // The cancel at 1537 on the patch clock: 1201 s after the cancel's segment before the unanswered set (336)
         advanceClock(by: 20 * Self.minute + 1)
         syncRecords()
         XCTAssertNotNil(pumpManager.state.unconfirmedTempBasal)
@@ -493,8 +440,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertTrue(reports(of: .tempBasal).allSatisfy { $0.unitsPerHour > 0.1 }, "the zero temp basal never reached the host")
     }
 
-    /// The same, a status showing the scheduled basal since 10 min after the command: had it run, it ended by then. It
-    /// is dropped 15 min after that, with every record read.
     func testScheduledBasalShownSinceAfterTheCommandEndsTheUnansweredTempBasal() {
         startUnansweredTempBasal()
         readTheCancelledTempBasalsRecord()
@@ -515,14 +460,12 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertTrue(reports(of: .tempBasal).allSatisfy { $0.unitsPerHour > 0.1 }, "the zero temp basal never reached the host")
     }
 
-    /// The same, the patch showing it suspended since 10 min after the command, by the time it says it suspended
     func testSuspendTimeShownSinceAfterTheCommandEndsTheUnansweredTempBasal() {
         assertShownSinceAfterTheCommandEndsTheUnansweredTempBasal { suspendedAt in
             PatchBytes.suspendNotification(suspendedAt: suspendedAt)
         }
     }
 
-    /// The same, by the start of the suspend segment it shows
     func testSuspendSegmentShownSinceAfterTheCommandEndsTheUnansweredTempBasal() {
         assertShownSinceAfterTheCommandEndsTheUnansweredTempBasal { suspendedAt in
             PatchBytes.basalNotification(
@@ -536,17 +479,12 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         }
     }
 
-    /// The same, by a temp basal segment that is not ours - another rate
     func testOtherTempBasalShownSinceAfterTheCommandEndsTheUnansweredTempBasal() {
         assertShownSinceAfterTheCommandEndsTheUnansweredTempBasal { startedAt in
             PatchBytes.basalNotification(type: .ABSOLUTE_TEMP, sequence: 119, patchId: 251, start: startedAt, rate: 1.5)
         }
     }
 
-    /// A set of zero going out unanswered while the schedule runs, the last segment we heard of an hour old: right
-    /// after the send, a notification shows the scheduled segment the patch restarted (at patch-local midnight, say)
-    /// 5 min before the command - after that stale segment, but before the command. It says nothing of the temp basal:
-    /// a status then showing it running from 2 s after the command confirms it.
     func testSegmentBegunBeforeTheCommandLeavesTheUnansweredTempBasalToBeConfirmedByAStatus() {
         let patchSentAt = startUnansweredTempBasalAfterAStaleSegment()
 
@@ -568,8 +506,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reports(of: .tempBasal).filter { $0.unitsPerHour < 0.01 }.count, 1)
     }
 
-    /// The same, the next loop cancelling it 5 min on - answered - and its record then read: the record finalizes it,
-    /// once
     func testSegmentBegunBeforeTheCommandLeavesTheUnansweredTempBasalToBeFinalizedByItsRecord() throws {
         let patchSentAt = startUnansweredTempBasalAfterAStaleSegment()
         let patchStart = patchSentAt.addingTimeInterval(2)
@@ -600,13 +536,9 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(Set(zero.compactMap(\.syncIdentifier)).count, 1)
         let final = finals(of: try XCTUnwrap(zero.first))
         XCTAssertEqual(final.count, 1)
-        // The record's 298 s on the patch clock, which alone moved here: the final ends where the schedule after it starts
         XCTAssertEqual(final.first?.endDate, reports(of: .basal).last?.startDate)
     }
 
-    /// The same unanswered set, the link lost until after patch-local midnight: the first status shows the temp basal
-    /// restarted there, 10 min after the command. It ran from the command on - reported from there - and the patch
-    /// split its record at the restart: neither part finalizes it, our estimate does.
     func testUnansweredTempBasalAStatusShowsFromARestartIsReportedFromItsCommandAndFinalizedFromOurEstimate() throws {
         startUnansweredTempBasal()
         readTheCancelledTempBasalsRecord()
@@ -626,7 +558,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reported.startDate, sentAt)
         XCTAssertEqual(reported.isMutable, true)
 
-        // Cancelled 20 min after the command: one record up to the restart, one from it
         let cancelledAt = Self.patchTime(399_933_337 + 1200)
         link.script(CommandType.CANCEL_TEMP_BASAL, PatchBytes.segmentAnswer(
             command: CommandType.CANCEL_TEMP_BASAL,
@@ -636,7 +567,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
             patchId: 251,
             start: cancelledAt
         ))
-        // The cancel names 121: both are read with it, and neither finalizes it
         link.script(
             CommandType.GET_RECORD,
             PatchBytes.basalRecord(
@@ -661,10 +591,8 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
 
         let records = pumpManager.recordStore.records
         XCTAssertEqual(records.first { $0.id == 120 }?.outcome, "unmatched")
-        // Unmatched, or matched to a final not yet stored by the host: either way it finalizes nothing
         XCTAssertNotEqual(records.first { $0.id == 121 }?.outcome?.hasPrefix("finalized"), true)
 
-        // Final at once from our estimate, up to where we saw it end - not where the second record says
         let final = finals(of: reported)
         XCTAssertEqual(final.count, 1)
         XCTAssertEqual(final.first?.startDate, sentAt)
@@ -678,15 +606,9 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         assertOneFinal(of: reported)
     }
 
-    /// A set of zero that went out unanswered 5 min ago, pending, and the next loop asks for zero again: the cancel is
-    /// answered with the scheduled basal from C2, the set with a zero temp basal from that same second. Two temp basals
-    /// at one rate, told apart by when they started on the patch clock: a status showing zero from C2 is the new one's;
-    /// the record of one started before C2 is the pending one's - read in the command, before the set; the new one's
-    /// record matches it by its answer's start. Each reaches the host under its own identity, final once.
     func testSameRateTempBasalOverAnUnansweredOneKeepsTheTwoApart() throws {
         let c2 = Self.patchTime(399_933_337 + 300)
         let state = activePatchState(patchId: 251, scheduledRate: 0.7, sequence: 119, reservoir: 172.1)
-        // Back-dated - the identity of a dose is its start to the second, and the new one starts now
         let sentAt = Date.now.addingTimeInterval(-300)
         let pending = UnfinalizedDose(
             tempRate: 0,
@@ -719,7 +641,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
             patchId: 251,
             start: c2
         ))
-        // 120, the record the cancel names: the pending one ran up to C2 - read in the command, before the set
         link.script(
             CommandType.GET_RECORD,
             PatchBytes.basalRecord(sequence: 120, patchId: 251, type: .ABSOLUTE_TEMP, start: Self.patchTime(399_933_338), end: c2, rate: 0, delivered: 0)
@@ -738,7 +659,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         )
         let batches = delegate.batches.count
 
-        // The patch shows zero from C2: the new one, running
         link.notify(PatchBytes.basalNotification(type: .ABSOLUTE_TEMP, sequence: 121, patchId: 251, start: c2, rate: 0))
         settle()
 
@@ -746,7 +666,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertFalse(extended.isFinished)
         XCTAssertEqual(delegate.batches.count, batches)
 
-        // 121: the cancel's scheduled segment, 0 s
         link.script(
             CommandType.GET_RECORD,
             PatchBytes.basalRecord(sequence: 121, patchId: 251, type: .STANDARD, start: c2, end: c2, rate: 0.7, delivered: 0)
@@ -758,7 +677,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertFalse(extended.isFinalized)
         XCTAssertEqual(finals(of: extendedReport).count, 0)
 
-        // The new one cancelled 10 min on: its record starts on the start its answer gave
         let c3 = Self.patchTime(399_933_337 + 900)
         link.script(CommandType.CANCEL_TEMP_BASAL, PatchBytes.segmentAnswer(
             command: CommandType.CANCEL_TEMP_BASAL,
@@ -788,17 +706,13 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         let extendedFinals = finals(of: extendedReport)
         XCTAssertEqual(extendedFinals.count, 1)
         XCTAssertEqual(extendedFinals.first?.startDate, extended.startDate)
-        // The record's 600 s on the patch clock, which alone moved here: the final ends where the schedule after it starts
         XCTAssertEqual(extendedFinals.first?.endDate, reports(of: .basal).last?.startDate)
-        // The pending one final before the new one was first reported: counted, nothing warned of
         let pendingFinal = delegate.batches.firstIndex { $0.events.contains { $0.dose?.syncIdentifier == before.first?.syncIdentifier } }
         let extendedFirst = delegate.batches.firstIndex { $0.events.contains { $0.dose?.syncIdentifier == extendedReport.syncIdentifier } }
         XCTAssertLessThan(pendingFinal ?? .max, extendedFirst ?? -1)
         XCTAssertEqual(uncertainDeliveryErrors, 0)
     }
 
-    /// A manual 2 h temp basal whose command went unanswered, every record read: not dropped at 60 min - it may run for
-    /// another hour. Dropped 15 min past its planned end.
     func testUnansweredTwoHourTempBasalIsNotDroppedAtSixtyMinutes() {
         startUnansweredTempBasal(duration: 2 * Self.hour, automatic: false)
         readTheCancelledTempBasalsRecord()
@@ -818,12 +732,9 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertNil(pumpManager.state.unconfirmedTempBasal)
     }
 
-    /// The same unanswered set, the patch having written a record we cannot read: no time limit - it stays, delivery
-    /// uncertain, the link out of reach or not. The patch session ending drops it.
     func testUnansweredTempBasalWaitsForRecordsThatCannotBeReadUntilTheSessionEnds() {
         startUnansweredTempBasal()
 
-        // The patch has written 120
         link.notify("200001" + "7800fb00")
         settle()
 
@@ -849,8 +760,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertTrue(reports(of: .tempBasal).allSatisfy { $0.unitsPerHour > 0.1 }, "the zero temp basal never reached the host")
     }
 
-    /// The same unanswered set, had the patch run it: a status shows a zero temp basal started after the cancel's
-    /// segment - ours. Reported from its start on, and an ordinary running temp basal from there.
     func testUnansweredTempBasalAStatusShowsRunningIsReportedFromItsStart() {
         let sentAt = startUnansweredTempBasal()
         let batches = delegate.batches.count
@@ -877,7 +786,6 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertGreaterThanOrEqual(confirmed.startDate, sentAt.addingTimeInterval(-MedtrumPumpManager.unansweredStartSlack))
         XCTAssertLessThanOrEqual(confirmed.startDate, Date.now)
         XCTAssertEqual(confirmed.estimatedEndDate.timeIntervalSince(confirmed.startDate), Self.hour, accuracy: 0.001)
-        // When its command was written, as the unconfirmed one had it
         XCTAssertNotNil(written?.writtenAt)
         XCTAssertEqual(confirmed.snapshot.writtenAt, written?.writtenAt)
         XCTAssertEqual(confirmed.snapshot.writtenUptime, written?.writtenUptime)
@@ -889,12 +797,9 @@ final class ManagerTempBasalScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reported?.unitsPerHour ?? 1, 0, accuracy: 0.001)
     }
 
-    /// The same unanswered set, had the patch run it for 2 minutes with no status showing it: its record turns up -
-    /// a zero temp basal started after the cancel's segment, near when the command went out. Reported once, final.
     func testUnansweredTempBasalItsRecordShowsIsReportedOnceFinal() {
         startUnansweredTempBasal()
 
-        // The patch has written 120
         link.notify("200001" + "7800fb00")
         settle()
 

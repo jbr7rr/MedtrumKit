@@ -1,7 +1,6 @@
 import LoopKit
 import SwiftUI
 
-/// One dose we are currently tracking, flattened for display next to the patch's own records.
 struct TrackedDose: Identifiable {
     let id: String
     let kind: String
@@ -9,29 +8,21 @@ struct TrackedDose: Identifiable {
     let detail: String
 }
 
-/// Every report the host got of one dose - one identity - oldest first, so the screen can show a dose's
-/// life (mutable updates, then the final) as one entry rather than scattered through the list.
 struct ReportedDose: Identifiable {
     var id: String { identity }
     let identity: String
-    /// Short, stable tag for the identity, to tell reports of the same dose apart in the flat list
     let tag: String
     let reports: [EmittedDose]
 
     var latest: EmittedDose { reports[reports.count - 1] }
 }
 
-/// Backs the pump records debug screen: what we think is being delivered, next to what the patch says.
-///
-/// The records themselves come straight from `PumpRecordStore`, which the view observes directly - this
-/// only supplies our side of the comparison, refreshed off the pump status observer.
 class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
     private let processQueue = DispatchQueue(label: "com.nightscout.medtrumkit.pumpRecordsViewModel")
 
     @Published var doses: [TrackedDose] = []
     @Published var syncedSequence: Int = 0
     @Published var currentSequence: Int = 0
-    /// The current patch, if its records are kept in a file - the full history the screen offers. Nil, none.
     @Published var historyPatch: UInt64?
 
     let dateFormatter: DateFormatter = {
@@ -55,7 +46,6 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
         pumpManager.addStatusObserver(self, queue: processQueue)
     }
 
-    /// Opens the full history of the current patch
     func toFullHistory() {
         guard let historyPatch else {
             return
@@ -67,8 +57,6 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
         pumpManager?.removeStatusObserver(self)
     }
 
-    /// How far behind the patch we are. The syncer walks at most a handful of records per sync, so a
-    /// backlog here is expected right after adopting a patch rather than a sign of trouble.
     var pendingRecords: Int {
         max(0, currentSequence - syncedSequence)
     }
@@ -114,9 +102,6 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
             "-"
         }
 
-        // Both starts, next to each other: ours is what the dose identity is built from, the patch's is
-        // what a record gets matched on, and the gap between them is the skew any time-based matching
-        // has to survive.
         detail += " ourStart=\(dateFormatter.string(from: basal.startDate))"
 
         if let pumpStartTime = basal.pumpStartTime {
@@ -134,7 +119,6 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
             detail: detail
         ))
 
-        // Sent unanswered, not reported until a status or its record shows it ran
         if let pending = state.unconfirmedTempBasal {
             doses.append(TrackedDose(
                 id: "unconfirmed-tempbasal",
@@ -144,8 +128,6 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
             ))
         }
 
-        // Finished boluses, reported as mutable until their record is read - or until they time out - and temp basals,
-        // final as they end. Then final, until the host confirms storing that.
         for dose in state.awaitingRecord {
             let snapshot = dose.snapshot
             var detail = "programmed=\(units(dose.value))" + (dose.type == .tempBasal ? "/h" : "")
@@ -175,12 +157,10 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
         self.doses = doses
     }
 
-    /// The reports grouped by identity, the dose reported most recently first
     func reportedDoses(_ emitted: [EmittedDose]) -> [ReportedDose] {
         var order: [String] = []
         var reports: [String: [EmittedDose]] = [:]
 
-        // `emitted` is newest first: the first sighting of an identity is its latest report
         for dose in emitted {
             if reports[dose.identity] == nil {
                 order.append(dose.identity)
@@ -193,7 +173,6 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
         }
     }
 
-    /// Which report of its dose `dose` was, and of how many in the list, plus the dose's tag
     func position(of dose: EmittedDose, in groups: [ReportedDose]) -> (index: Int, count: Int, tag: String)? {
         guard let group = groups.first(where: { $0.identity == dose.identity }),
               let index = group.reports.firstIndex(where: { $0.id == dose.id })
@@ -203,7 +182,6 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
         return (index + 1, group.reports.count, group.tag)
     }
 
-    /// FNV-1a of the identity, four hex digits: enough to match rows by eye, not a real identity
     private static func tag(for identity: String) -> String {
         var hash: UInt32 = 2_166_136_261
         for byte in identity.utf8 {
@@ -212,18 +190,12 @@ class PumpRecordsViewModel: ObservableObject, PumpManagerStatusObserver {
         return String(format: "%04x", hash & 0xFFFF)
     }
 
-    /// The delivery numbers exactly as the host received them.
-    ///
-    /// Both are already final here - `delivered` has been through whatever rounding the dose type
-    /// applies.
     func describe(_ dose: EmittedDose) -> String {
         var fields = ["programmed=\(units(dose.programmed))"]
 
         if let delivered = dose.delivered {
             fields.append("delivered=\(units(delivered))")
         } else {
-            // A running dose, or a finished bolus whose end we never saw, has no delivered figure - the
-            // host counts the full programmed amount until we finalize it
             fields.append("delivered=pending")
         }
 

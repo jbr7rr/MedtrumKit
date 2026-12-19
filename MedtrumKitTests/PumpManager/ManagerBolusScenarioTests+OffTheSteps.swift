@@ -5,10 +5,6 @@ import XCTest
 extension ManagerBolusScenarioTests {
     // MARK: - Amounts off the patch's steps
 
-    // An amount between two 0.05 U steps is floored once, as the command begins: sent, written ahead, matched and
-    // reported as the step below (jbr7rr/MedtrumKit#222) - never more than asked for. One that floors to none is refused.
-
-    /// Patch 236, its clock where the SetBolus of `user.txt:11229` started record 123
     private func makeManagerForTheBolusOfRecord123() -> Date {
         let patchSentAt = Date.fromMedtrumSeconds(0x17A8_8697)
         let state = activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6)
@@ -17,8 +13,6 @@ extension ManagerBolusScenarioTests {
         return patchSentAt
     }
 
-    /// 0.13 U: 2 steps written - 3, the nearest, is more than asked for - and reported as 0.10 U. Its completion and its
-    /// record, both of 0.10 U, are its own: final by its number, nothing miscounted.
     func testBolusOffTheStepsIsSentAsTheStepBelowAndFinalizedByItsRecord() {
         let patchSentAt = makeManagerForTheBolusOfRecord123()
 
@@ -32,7 +26,6 @@ extension ManagerBolusScenarioTests {
         let started = reports(of: .bolus).first
         XCTAssertEqual(started?.programmedUnits ?? 0, 0.1, accuracy: 1e-9)
 
-        // Completed, 0.10 U, naming record 123 the newest
         link.notify("202211800200040d7b00ec000000000000")
         settle()
         XCTAssertNil(pumpManager.state.bolusDose)
@@ -52,8 +45,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertTrue(uncertain.isEmpty, "nothing was uncertain")
     }
 
-    /// Killed as the SetBolus of 0.13 U awaited its answer: the bolus taken over is the one written ahead, 0.10 U - not
-    /// floored again - with the identity the live run reported it by
     func testBolusOffTheStepsTakenOverAfterAKillIsTheLiveOne() throws {
         _ = makeManagerForTheBolusOfRecord123()
         let sent = try sendBolus(0.13, .fragments(["0f13280000007b00ec009786a8178900"]))
@@ -72,7 +63,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(takenOver.dose?.syncIdentifier, live.dose?.syncIdentifier)
     }
 
-    /// 0.03 U floors to none: refused before anything - no write-ahead, no hand-over, no connect, nothing written
     func testBolusBelowTheFirstStepIsRefusedBeforeAnythingIsSent() {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
 
@@ -91,7 +81,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertEqual(delegate.batches.count, 0)
     }
 
-    /// 1.00 U, on a step: written as its 20 steps, and the bolus running, and reported, is 1.00 U - nothing floored
     func testBolusOnAStepIsSentAsItIs() {
         _ = makeManagerForTheBolusOfRecord123()
 
@@ -108,7 +97,6 @@ extension ManagerBolusScenarioTests {
         XCTAssertTrue(uncertain.isEmpty, "nothing was uncertain")
     }
 
-    /// An amount a hair below a step - floating point noise - keeps that step: 0.05 U is sent, not refused
     func testBolusAHairBelowAStepKeepsIt() {
         let units = 0.05 - 1e-12
         _ = makeManagerForTheBolusOfRecord123()

@@ -1,8 +1,5 @@
 import LoopKit
 
-/// A dose the driver could not be sure of - what the warning of uncertain delivery was about - for the settings
-/// screen: why, and, once it is final, how it was settled. Kept until the user clears it, or a day after it was settled
-/// (`keptSettled`).
 public struct UncertainDelivery: RawRepresentable, Equatable {
     public typealias RawValue = [String: Any]
 
@@ -48,7 +45,6 @@ public struct UncertainDelivery: RawRepresentable, Equatable {
         case notCounted
     }
 
-    /// Where it is now, for a dose not settled taken from the state - see `MedtrumPumpState.phase(of:)`
     public enum Phase: Equatable {
         /// A bolus, counted in full until its record says what it delivered
         case countedInFull
@@ -66,30 +62,17 @@ public struct UncertainDelivery: RawRepresentable, Equatable {
     }
 
     public let kind: Kind
-    /// Why. The first stays - but a stall's (`stalled`), which a later cause replaces: how the bolus ended says more
     public internal(set) var cause: Cause
-    /// When the command of its dose went out: with the kind, which dose it is
     public let sentAt: Date
-    /// Units, or units per hour for a temp basal
     public let amount: Double
-    /// For how long a temp basal was set
     public let duration: TimeInterval?
-    /// When it became uncertain
     public let notedAt: Date
     public internal(set) var outcome: Outcome?
-    /// What its final says it delivered
     public internal(set) var delivered: Double?
-    /// The record that settled it, where known
     public internal(set) var record: Int?
     public internal(set) var settledAt: Date?
-    /// A cancel's: a status showed its temp basal still running after it - told of once settled too. False in a state
-    /// saved before it was kept.
     public internal(set) var cancelDidNotStop = false
-    /// A bolus's: the longest time its progress stood still while the patch kept answering, past
-    /// `MedtrumPumpManager.bolusStallThreshold` - nil, it never stalled. Kept with any cause: the first stays.
     public internal(set) var stalledFor: TimeInterval?
-    /// A stalled bolus's: its progress went on at the patch's pace and it completed in full - delivered slowly, the
-    /// warning retracted
     public internal(set) var stallResumed = false
 
     public init(kind: Kind, cause: Cause, sentAt: Date, amount: Double, duration: TimeInterval? = nil, notedAt: Date) {
@@ -156,7 +139,6 @@ public struct UncertainDelivery: RawRepresentable, Equatable {
     /// How long one stays listed once settled
     static let keptSettled: TimeInterval = .hours(24)
 
-    /// `deliveries` without the ones settled more than `keptSettled` before `now`. Never one not settled.
     static func kept(_ deliveries: [UncertainDelivery], at now: Date) -> [UncertainDelivery] {
         deliveries.filter { delivery in
             guard delivery.isSettled else {
@@ -166,13 +148,10 @@ public struct UncertainDelivery: RawRepresentable, Equatable {
         }
     }
 
-    /// Whether it is about `dose`
     func isOf(_ dose: UnfinalizedDose) -> Bool {
         isOf(DoseKey(dose))
     }
 
-    /// Whether it is about the dose of `key`: of its type, its command sent when this one was - saved and read back as
-    /// they may have been
     func isOf(_ key: DoseKey) -> Bool {
         guard (kind == .bolus) == (key.type == .bolus), key.type == .bolus || key.type == .tempBasal else {
             return false
@@ -180,8 +159,6 @@ public struct UncertainDelivery: RawRepresentable, Equatable {
         return abs(key.sentAt.timeIntervalSince(sentAt)) < 0.1
     }
 
-    /// Which dose it is: its type, and when its command went out - taken outside the lock of the deliveries, the dose's
-    /// own being taken for it
     struct DoseKey {
         let type: DoseType
         let sentAt: Date

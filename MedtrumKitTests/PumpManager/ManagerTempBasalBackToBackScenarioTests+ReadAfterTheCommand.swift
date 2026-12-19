@@ -5,9 +5,6 @@ import XCTest
 extension ManagerTempBasalBackToBackScenarioTests {
     // MARK: - Reading after the command
 
-    /// A suspend command after a chain, its status not in: no record of the running one's end is known, but the command
-    /// was answered - the chain's records are read in it, up to 132, the newest told of before it - the running one's
-    /// end among them, had the patch ended it unseen - and the running one goes final from our estimate
     func testSuspendCommandAfterAChainReadsItsRecords() throws {
         runFirst()
         scriptReplacement(of: 1)
@@ -29,8 +26,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(batch.map(\.isMutable), [false, false, false])
     }
 
-    /// The loop's bolus right behind the temp basal: the read after the command finds it running and waits - and reads
-    /// as soon as it is over, with no sync to wait for
     func testRecordsAreReadOnceTheBolusRightAfterIsOver() throws {
         runFirst(patchId: 236)
         pumpManager.openTempBasalEndReadDelay = 1
@@ -44,7 +39,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(link.writtenCommands.last, CommandType.SET_BOLUS, "nothing read while it runs")
 
         link.script(CommandType.GET_RECORD, recordOfFirst(delivered: 0.35, patchId: 236))
-        // The bolus waiting on its record: read on past the old one's, to the scheduled second after it
         link.script(CommandType.GET_RECORD, PatchBytes.basalRecord(
             sequence: 132, patchId: 236, type: .STANDARD, start: Self.end1, end: Self.end1.addingTimeInterval(1), rate: 0.7, delivered: 0
         ))
@@ -57,8 +51,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertFalse(pumpManager.hasOpenTempBasalEnds)
     }
 
-    /// The same, the bolus's own record written after the old one's: the read once it is over, up to the old one's
-    /// record, reads on to it - the bolus final in that read, not a minute later behind the heartbeat's throttle
     func testBolusRecordAfterTheTempBasalsIsReadInTheSameRead() throws {
         runFirst()
         pumpManager.openTempBasalEndReadDelay = 1
@@ -83,7 +75,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(link.writtenCommands.suffix(4), [
             CommandType.SET_BOLUS, CommandType.GET_RECORD, CommandType.GET_RECORD, CommandType.GET_RECORD
         ])
-        // Each asked for once, as the old one's own: a bolus right behind waits for one no longer
         XCTAssertTrue(link.writes.suffix(3).allSatisfy { $0.timeout <= MedtrumPumpManager.tempBasalEndRecordTimeout })
         let tempBasalFinal = try XCTUnwrap(finals(of: reports(of: .tempBasal).first { $0.unitsPerHour == 1.2 }).first)
         XCTAssertEqual(tempBasalFinal.deliveredUnits ?? 0, 0.35, accuracy: 0.001)
@@ -94,10 +85,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertFalse(pumpManager.hasOpenTempBasalEnds)
     }
 
-    /// Device 2026-10-22 20:18:59: the loop's bolus right behind the set, the old one's read waiting for it to be over -
-    /// and the patch runs empty, the halt and the bolus's completion in one notification. The halt ends the new one,
-    /// read up to the record it names; the bolus's end waits behind that read, not taking both out from our estimate:
-    /// both final from their records, then the suspend, then the bolus - final from its record, read on the way
     func testHaltWithTheBolussCompletionReadsTheTempBasalsItEndedBeforeTheBolusGoesOut() throws {
         let (bolus, second) = try startBolusRightAfterTheSet()
 
@@ -113,7 +100,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         link.notify(emptyWithCompletion(delivered: 0.3, newestRecord: 135))
         settle()
 
-        // Read up to the new one's record, which settles it: 135 is left to the sync
         XCTAssertEqual(link.writtenCommands.suffix(5), [
             CommandType.SET_BOLUS, CommandType.GET_RECORD, CommandType.GET_RECORD, CommandType.GET_RECORD, CommandType.GET_RECORD
         ])
@@ -123,7 +109,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(secondFinal.deliveredUnits ?? 0, 0.05, accuracy: 0.001, "from its record")
         assertOneFinal(of: second)
 
-        // One batch: the finals, then the suspend, then the bolus waiting on its record
         let index = try XCTUnwrap(batchIndex(ofFinal: firstFinal))
         XCTAssertEqual(batchIndex(ofFinal: secondFinal), index)
         let batch = delegate.batches[index].events.compactMap(\.dose)
@@ -143,7 +128,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(pumpManager.state.syncedSequenceNumber, 134)
     }
 
-    /// The same, the records not readable: both final from our estimate, as before - then the suspend, then the bolus
     func testHaltWithTheBolussCompletionWhoseReadFailsGoesFinalFromOurEstimate() throws {
         let (_, second) = try startBolusRightAfterTheSet()
 
@@ -163,8 +147,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertNil(pumpManager.pendingTempBasalEnd)
     }
 
-    /// The same on the device's slow link: 7 s a record (20:18:59-20:19:20), the four past `tempBasalEndReadBudget`. The
-    /// patch suspended and no command waiting, they are read all the same - both final from their records
     func testHaltWithTheBolussCompletionReadsTheTempBasalsItEndedOnASlowLink() throws {
         let (_, second) = try startBolusRightAfterTheSet()
 
@@ -188,8 +170,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         )
     }
 
-    /// The halt's notification ahead of the bolus's completion, which comes in one of its own: the read waits for the
-    /// bolus to be over, not taking both out from our estimate at the halt - then as with the two in one
     func testHaltWithTheBolusStillRunningReadsTheTempBasalsOnceItCompletes() throws {
         let (bolus, second) = try startBolusRightAfterTheSet()
 
@@ -222,8 +202,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertNil(pumpManager.pendingTempBasalEnd)
     }
 
-    /// The same, the bolus's end never seen - the link lost: not waited on for good, both final from our estimate with
-    /// the suspend once `tempBasalEndBolusWait` is up
     func testHaltWithTheBolusStillRunningGoesFinalFromOurEstimateOnceTheWaitIsUp() throws {
         let wait = MedtrumPumpManager.tempBasalEndBolusWait
         MedtrumPumpManager.tempBasalEndBolusWait = 0.5
@@ -246,8 +224,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertNil(pumpManager.pendingTempBasalEnd)
     }
 
-    /// The patch halts as the cancel's record is read in the command: the suspend waits behind the old one's final -
-    /// from its record - and the schedule the cancel started, not taking it out from our estimate
     func testHaltDuringTheReadOfTheCancelsRecordIsReportedBehindItsFinal() throws {
         runFirst()
         link.script(CommandType.CANCEL_TEMP_BASAL, cancelAnswer(record: 131, at: Self.end1))
@@ -267,8 +243,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(pumpManager.state.basalDose.type, .suspend)
     }
 
-    /// The halted one's record took the number the bolus's answer named - #133 - as it ran, the bolus's own #134. Read
-    /// as the temp basal ends, and taken by it there, it still tells the bolus's record is the next: final from it
     func testTempBasalsRecordReadAsItEndsAtTheBolussAnsweredNumberLeavesTheBolusItsNext() throws {
         let (bolus, second) = try startBolusRightAfterTheSet()
 
@@ -291,8 +265,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(bolusFinal.deliveredUnits ?? 0, 0.3, accuracy: 0.001, "from its record")
     }
 
-    /// The read waiting for the bolus to be over, the bolus is cancelled at 0.2 U - and the patch's completion after the
-    /// cancel, 0.25 U, comes as the records are read: the batch they make carries 0.25, not the cancel's 0.2
     func testBolusCancelledWhileTheReadWaitsGoesOutWithWhatItsCompletionRaisedIt() throws {
         let (bolus, _) = try startBolusRightAfterTheSet()
         link.notify("200200" + "000400")
@@ -325,8 +297,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(finals(of: bolus).first?.deliveredUnits ?? 0, 0.25, accuracy: 0.001, "from its record")
     }
 
-    /// The slow link's read, and the loop's patch time fetch waiting for the link meanwhile - not a command: the read
-    /// takes no longer than `tempBasalEndReadBudget` for it, stopping before the fourth record, and the fetch goes out
     func testHaltWithTheBolussCompletionReadOnASlowLinkStopsForTheLoopWaitingOnIt() throws {
         let (_, second) = try startBolusRightAfterTheSet()
 
@@ -361,9 +331,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(finals(of: second).first?.deliveredUnits ?? -1, 0, accuracy: 0.001, "by our estimate: its record unread")
     }
 
-    /// The slow link's read, and the user deactivating the emptied patch meanwhile - waiting for the link, no command:
-    /// the read stops at the next record, within `tempBasalEndReadBudget`, and the deactivation goes out - its read
-    /// before the stop taking the records left
     func testHaltWithTheBolussCompletionReadOnASlowLinkStopsForADeactivation() throws {
         let (_, second) = try startBolusRightAfterTheSet()
 
@@ -387,7 +354,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         link.script(CommandType.GET_RECORD, .fragments(PatchBytes.bolusRecord(
             sequence: 133, patchId: Self.patchId, start: Self.end1.addingTimeInterval(2), amount: 0.5, delivered: 0.3
         )), then: slow)
-        // The deactivation's read before the stop
         link.script(CommandType.GET_RECORD, secondsRecordEmptied())
         link.script(CommandType.GET_RECORD, PatchBytes.otherRecord(type: 10, sequence: 135, patchId: Self.patchId))
         link.script(
@@ -411,8 +377,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(finals(of: second).first?.deliveredUnits ?? -1, 0, accuracy: 0.001, "by our estimate: the read stopped short of it")
     }
 
-    /// A wait for the link never over - its connect's completion orphaned - holds the longer read off only until
-    /// `loopWaitExpiry`, then no longer counts, with a warning
     func testWaitForTheLinkNeverOverNoLongerCountsOnceItExpires() {
         let expiry = MedtrumPumpManager.loopWaitExpiry
         MedtrumPumpManager.loopWaitExpiry = 0.3
@@ -431,7 +395,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(delegate.logEntries.filter { $0.message.contains("no longer counted") }.count, 1)
     }
 
-    /// The 0.5 U/h one's record, `sequence`: from `end1` + 1 s, emptied 3 s later, 0.05 U
     private func secondsRecordEmptied(sequence: Int = 134) -> [String] {
         PatchBytes.basalRecord(
             sequence: sequence, patchId: Self.patchId, type: .ABSOLUTE_TEMP, start: Self.end1.addingTimeInterval(1),
@@ -439,8 +402,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         )
     }
 
-    /// The 1.2 U/h one replaced by 0.5 U/h back to back, its read after the command waiting for the loop's 0.5 U bolus
-    /// right behind - record 133, from `end1` + 2 s - to be over. Returns the bolus's first report and the new one's.
     private func startBolusRightAfterTheSet() throws -> (bolus: DoseEntry, second: DoseEntry) {
         runFirst()
         pumpManager.openTempBasalEndReadDelay = 1
@@ -459,15 +420,12 @@ extension ManagerTempBasalBackToBackScenarioTests {
         return (bolus, second)
     }
 
-    /// The patch's notification that it ran empty - no time of the halt, as it sends one - with the running bolus's
-    /// completion at `delivered`, naming `newestRecord` (device 2026-10-22 20:18:59)
     private func emptyWithCompletion(delivered: Double, newestRecord: Int) -> String {
         let storage = UInt64(newestRecord).toData(length: 2) + Self.patchId.toData(length: 2)
         let bolus = Data([0x80]) + UInt64((delivered / 0.05).rounded()).toData(length: 2)
         return (Data([PatchState.reservoirEmpty.rawValue, 0x02, 0x01]) + bolus + storage).hexEncodedString()
     }
 
-    /// Past `openTempBasalEndMaximumWait`, a status's batch - no record sync - makes the old one final from our estimate
     func testOverdueTempBasalEndedBackToBackGoesFinalWithAStatusBatch() throws {
         runFirst()
         scriptReplacement(of: 1)
@@ -486,8 +444,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertFalse(pumpManager.hasOpenTempBasalEnds)
     }
 
-    /// The patch's schedule shown while the cancel is in flight, and the cancel unanswered: the status is taken once the
-    /// cancel failed - the temp basal ended there, final from the record it names, the schedule after it
     func testScheduleShownWhileAnUnansweredCancelWasInFlightIsTakenOnceItFailed() throws {
         let first = runFirst()
         link.script(CommandType.CANCEL_TEMP_BASAL, .timeout) { [unowned self] in
@@ -503,11 +459,8 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(reports(of: .basal).count, 1)
     }
 
-    /// The old one at 30 U/h, the patch saying it ran it 4 s less than we had it up to the new one's start: our
-    /// estimate counts its rate up to the cancel only, 0.05 U less than up to the new one's start. It still ends there.
     func testEstimateOfATempBasalEndedBackToBackCountsItsRateUpToTheCancel() throws {
         runFirst(rate: 30)
-        // The patch ran it 4 s less than we had it, up to the next one's start: within what the cancel takes
         link.script(CommandType.CANCEL_TEMP_BASAL, cancelAnswer(record: 131, at: Self.end1.addingTimeInterval(-4)))
         link.script(CommandType.SET_TEMP_BASAL, setAnswer(rate: 0.5, record: 132, at: Self.end1.addingTimeInterval(-3)))
         link.script(CommandType.GET_RECORD, .timeout)
@@ -524,7 +477,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(final.endDate, open.endDate)
     }
 
-    /// The estimate goes from the last status of its segment: 0.1 U 10 min before the cancel, + 1.2 U/h × 10 min
     func testEstimateOfATempBasalEndedBackToBackGoesFromItsLastStatus() throws {
         let first = runFirst()
         let status = NotificationPacket()
@@ -552,8 +504,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
 
     // MARK: - Held, and too many to read
 
-    /// The patch halts as the set awaits its answer: the old one ends at the halt, its records read in the command, and
-    /// the new one is held behind its final - one batch, in order
     func testHaltWhileTheSetAwaitsItsAnswerHoldsTheNewOneBehindTheOldOnesFinal() throws {
         runFirst()
         link.script(CommandType.CANCEL_TEMP_BASAL, cancelAnswer(record: 131, at: Self.end1))
@@ -561,7 +511,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
             halt(.suspended, at: Self.end1, newestRecord: 131)
         ])
         link.script(CommandType.GET_RECORD, recordOfFirst(delivered: 0.35))
-        // The status asked for right after the command: still halted
         link.script(CommandType.SYNCHRONIZE, haltedStatus())
         XCTAssertNil(commandTempBasal(0.5, duration: 30 * Self.minute))
         settle()
@@ -572,7 +521,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(batch[0].deliveredUnits ?? 0, 0.35, accuracy: 0.001)
         XCTAssertEqual(batch[0].endDate, batch[1].startDate)
 
-        // The new one, reported running, ended by the status asked for after the command - not left to the next heartbeat
         XCTAssertEqual(link.writtenCommands.last, CommandType.SYNCHRONIZE, "asked for right after the command")
         XCTAssertEqual(link.writtenCommands.filter { $0 == CommandType.SYNCHRONIZE }.count, 1, "once")
         let ended = try XCTUnwrap(finals(of: reports(of: .tempBasal).first { $0.unitsPerHour == 0.5 }).first)
@@ -580,7 +528,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(pumpManager.state.basalDose.type, .suspend)
     }
 
-    /// The same set with no halt shown during it: no status is asked for after it
     func testNoStatusIsAskedForAfterASetWithNoHalt() throws {
         runFirst()
         scriptReplacement(of: 1)
@@ -592,13 +539,10 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(pumpManager.state.basalDose.type, .tempBasal)
     }
 
-    /// A full status of the patch halted, nothing but its newest record
     private func haltedStatus() -> FakeMedtrumLink.Answer {
         .fragments(PatchBytes.answer(command: CommandType.SYNCHRONIZE, body: Data(hex: halt(.suspended, at: nil, newestRecord: 131))!))
     }
 
-    /// A cancel to the schedule after a chain naming a record too far on to read now: every one goes final from our
-    /// estimate, in order, with the schedule
     func testCancelAfterAChainWithTooManyRecordsToReadFinalizesItFromOurEstimate() throws {
         runFirst()
         scriptReplacement(of: 1)
@@ -620,9 +564,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
 
     // MARK: - Ends dated from the patch start, not the skew
 
-    /// Where the patch stopped the 1.2 U/h one, 10 min in - unseen until a status or a command 10 min later, our reading
-    /// of the patch clock an hour off either way: well before its planned end and before it is heard of, so neither
-    /// bound gives it - it ends 600 s after its start, as long as the patch ran it
     private static let stoppedAt = start1.addingTimeInterval(600)
 
     private func recordStoppedAt(endReason: BasalEndReason = .SUCCESS) -> [String] {
@@ -632,7 +573,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         )
     }
 
-    /// The scheduled basal shown since then
     func testTempBasalTheScheduleEndedEndsWhereThePatchStoppedItWithThePatchClockAnHourAhead() throws {
         try assertScheduleEndsItWhereThePatchStoppedIt(patchAhead: 3600)
     }
@@ -654,7 +594,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(batch[0].deliveredUnits ?? 0, 0.2, accuracy: 0.001, line: line)
     }
 
-    /// The suspend the patch announced with its time
     func testTempBasalTheSuspendEndedEndsWhereThePatchSuspendedWithThePatchClockAnHourAhead() throws {
         try assertSuspendEndsItWhereThePatchSuspended(patchAhead: 3600)
     }
@@ -676,8 +615,6 @@ extension ManagerTempBasalBackToBackScenarioTests {
         XCTAssertEqual(batch[0].deliveredUnits ?? 0, 0.2, accuracy: 0.001, line: line)
     }
 
-    /// A resume, its answer naming the segment the patch resumed with, and 131 the newest record: the temp basal's, written
-    /// as the patch suspended unseen - read in the command, 0.15 U from it, not 0.2 U by our estimate, 1.2 U/h × 600 s
     func testTempBasalAResumeEndedEndsWhereTheResumeStartedWithThePatchClockAnHourAhead() throws {
         try assertResumeEndsItWhereTheResumeStarted(patchAhead: 3600)
     }

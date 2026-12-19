@@ -203,7 +203,6 @@ struct PatchSettingsView: View {
                     }
                 }
                 .onChange(of: viewModel.expirationTimer) { _, newValue in
-                    // The warning is below the picker, scroll to it
                     guard newValue == 0, isEditingExpirationTimer else { return }
                     DispatchQueue.main.async {
                         withAnimation {
@@ -253,11 +252,14 @@ struct PatchSettingsView: View {
         .foregroundColor(isEditing ? Color.accentColor : Color.primary)
 
         if isEditing {
-            ResizeablePicker(
-                selection: value,
-                data: valueRange,
-                formatter: { value in formatter(value) }
-            )
+            Picker(selection: value) {
+                ForEach(valueRange, id: \.self) { item in
+                    Text(formatter(item))
+                }
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.wheel)
             .padding(.horizontal)
         }
     }

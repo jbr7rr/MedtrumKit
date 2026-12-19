@@ -71,7 +71,7 @@ extension MedtrumPumpManager: PumpManagerUI {
         )
     }
 
-    public var pumpStatusHighlight: DeviceStatusHighlight? {
+    public var pumpStatusHighlight: PumpStatusHighlight? {
         if state.patchId.isEmpty {
             return PumpStatusHighlight(
                 localizedMessage: String(
@@ -103,7 +103,6 @@ extension MedtrumPumpManager: PumpManagerUI {
                  .hourlyMaxSuspended,
                  .lowBgSuspended,
                  .lowBgSuspended2:
-                // Suspended by the patch itself, show the reason
                 return PumpStatusHighlight(
                     localizedMessage: state.pumpState.description,
                     imageName: "pause.circle.fill",
@@ -128,7 +127,7 @@ extension MedtrumPumpManager: PumpManagerUI {
                 imageName: "exclamationmark.circle.fill",
                 state: .critical
             )
-        } else if Date.now.timeIntervalSince(state.lastSync) > .minutes(12) {
+        } else if inSignalLoss {
             return PumpStatusHighlight(
                 localizedMessage: String(
                     localized: "Signal Loss",
@@ -160,8 +159,6 @@ extension MedtrumPumpManager: PumpManagerUI {
         return nil
     }
 
-    // LoopKit only requires here to show "time sync required"
-    // But this is handled during connection and can be left empty
     public var pumpStatusBadge: DeviceStatusBadge? {
         state.shouldShowTimeWarning() ? MedtrumStatusBadge.timeSyncNeeded : nil
     }
