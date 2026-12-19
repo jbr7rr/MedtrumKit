@@ -1,7 +1,8 @@
 import LoopKit
 
 enum MedtrumAlert {
-    case patchExpiredNotification(after: TimeInterval)
+    /// Due `after` from now, `sinceActivation` into the patch's life
+    case patchExpiredNotification(after: TimeInterval, sinceActivation: TimeInterval = 0)
     case lowReservoir(level: Double)
     case patchDailyMaxNotification
     case patchHourlyMaxNotification
@@ -162,7 +163,7 @@ enum MedtrumAlert {
 
     private var alertContent: Alert.Content {
         switch self {
-        case let .patchExpiredNotification(after):
+        case let .patchExpiredNotification(after, sinceActivation):
             return Alert.Content(
                 title: String(
                     localized: "Your patch will expire soon!",
@@ -173,7 +174,7 @@ enum MedtrumAlert {
                         localized: "Your patch has %lld hours left",
                         comment: "Body expire reminder notification"
                     ),
-                    Int(80 - after.hours)
+                    Int((80 - (sinceActivation + after).hours).rounded())
                 ),
                 acknowledgeActionButtonLabel: String(
                     localized: "OK",
@@ -356,7 +357,7 @@ enum MedtrumAlert {
 
     private var trigger: Alert.Trigger {
         switch self {
-        case let .patchExpiredNotification(after):
+        case let .patchExpiredNotification(after, _):
             return Alert.Trigger.delayed(interval: after)
         default:
             return Alert.Trigger.immediate

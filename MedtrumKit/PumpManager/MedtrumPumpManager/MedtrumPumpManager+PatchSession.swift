@@ -267,8 +267,9 @@ public extension MedtrumPumpManager {
 
     private func startPatchSession(patchId: Data, at start: Date, activatedAt: Date, isDelivering: Bool, deliveringSince: Date? = nil) {
         if state.expiryMode == .default {
-            let delay = max(0, state.notificationAfterActivation - start.timeIntervalSince(activatedAt))
-            emitAlert(alertType: .patchExpiredNotification(after: delay), retractingFirst: true)
+            let elapsed = start.timeIntervalSince(activatedAt)
+            let delay = max(0, state.notificationAfterActivation - elapsed)
+            emitAlert(alertType: .patchExpiredNotification(after: delay, sinceActivation: max(0, elapsed)), retractingFirst: true)
         }
 
         doseReportLock.withLock {
@@ -456,6 +457,23 @@ public extension MedtrumPumpManager {
         if disconnect {
             link.disconnect(force: true)
         }
+    }
+
+    /// After a change of the reminder's time or of the expiry mode: the pending reminder is replaced by one due the set
+    /// time after the patch's activation. None in extended mode, without a running patch session, or once that time
+    /// has passed.
+    func rescheduleExpiryReminder(now: Date = Date()) {
+        guard state.expiryMode == .default, !state.patchSessionEnded, let activatedAt = state.patchActivatedAt else {
+            retractExpiryAlert()
+            return
+        }
+        let elapsed = max(0, now.timeIntervalSince(activatedAt))
+        let delay = state.notificationAfterActivation - elapsed
+        guard delay > 0 else {
+            retractExpiryAlert()
+            return
+        }
+        emitAlert(alertType: .patchExpiredNotification(after: delay, sinceActivation: elapsed), retractingFirst: true)
     }
 
     private func retractExpiryAlert() {

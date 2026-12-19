@@ -229,6 +229,55 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(expiryReminderActions, [.retracted(id), .issued(id)])
     }
 
+    func testChangedPatchSettingsRescheduleTheExpiryReminderFromTheActivation() throws {
+        let state = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50)
+        state.patchActivatedAt = Date.now.addingTimeInterval(-10 * Self.hour)
+        state.notificationAfterActivation = 70 * Self.hour
+        makeManager(state)
+        let id = Self.expiryReminderIdentifier
+
+        pumpManager.rescheduleExpiryReminder()
+        settle()
+
+        XCTAssertEqual(expiryReminderActions, [.retracted(id), .issued(id)])
+        let delay = try XCTUnwrap(expiryReminderDelays.last)
+        XCTAssertEqual(delay, 60 * Self.hour, accuracy: 2, "the set time after the activation, not after the change")
+        let body = try XCTUnwrap(delegate.alerts.last?.foregroundContent?.body)
+        XCTAssertTrue(body.contains("10"), "the hours left when it is due: \(body)")
+    }
+
+    func testChangedPatchSettingsPastTheReminderTimeOnlyRetractTheExpiryReminder() {
+        let state = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50)
+        state.patchActivatedAt = Date.now.addingTimeInterval(-71 * Self.hour)
+        state.notificationAfterActivation = 70 * Self.hour
+        makeManager(state)
+
+        pumpManager.rescheduleExpiryReminder()
+        settle()
+
+        XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
+    }
+
+    func testChangedPatchSettingsInExtendedModeOnlyRetractTheExpiryReminder() {
+        let state = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50)
+        state.expiryMode = .extended
+        makeManager(state)
+
+        pumpManager.rescheduleExpiryReminder()
+        settle()
+
+        XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
+    }
+
+    func testChangedPatchSettingsWithoutAPatchSessionOnlyRetractTheExpiryReminder() {
+        makeManager(endedSessionState())
+
+        pumpManager.rescheduleExpiryReminder()
+        settle()
+
+        XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
+    }
+
     private static let expiryReminderIdentifier = MedtrumAlert.patchExpiredNotification(after: 0).alert.identifier
 
     private var expiryReminderActions: [FakePumpManagerDelegate.AlertAction] {
