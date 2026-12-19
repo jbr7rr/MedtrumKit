@@ -62,17 +62,6 @@ class MedtrumKitSettingsViewModel: PatchLifetimeFormatting, ObservableObject, Pu
     @Published var isClearingAlert = false
     @Published var uncertainDeliveries: [UncertainDeliveryNotice] = []
 
-    @Published var useSilentTones = false {
-        didSet {
-            guard pumpManager?.state.useSilentTones != useSilentTones else {
-                return
-            }
-
-            pumpManager?.state.useSilentTones = useSilentTones
-            pumpManager?.notifyStateDidChange()
-        }
-    }
-
     public var pumpName: String {
         pumpManager?.state.pumpName ?? "Medtrum Nano"
     }
@@ -440,7 +429,6 @@ extension MedtrumKitSettingsViewModel {
         showPumpTimeSyncWarning = state.shouldShowTimeWarning()
         patchState = state.pumpState
         showsActivatePatch = state.pumpState.isAwaitingActivation || state.isActivatedWithNoSession
-        useSilentTones = state.useSilentTones
         patchStateString = state.pumpState.description
         pumpTime = state.pumpTime
         pumpTimeSyncedAt = state.pumpTimeSyncedAt

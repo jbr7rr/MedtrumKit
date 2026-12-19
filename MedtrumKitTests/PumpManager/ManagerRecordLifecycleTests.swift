@@ -460,7 +460,6 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
             "alarmSetting": AlarmSettings.BeepOnly.rawValue,
             "expiryMode": ExpiryMode.default.rawValue,
             "notificationAfterActivation": 72 * Self.hour,
-            "useSilentTones": false
         ]
 
         let state = MedtrumPumpState(rawValue: try roundTripped(early))
