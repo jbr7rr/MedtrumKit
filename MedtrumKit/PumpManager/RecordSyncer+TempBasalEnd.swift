@@ -39,6 +39,8 @@ extension RecordSyncer {
         finishTempBasalEndInFlight(pumpManager: pumpManager, until: deadline)
     }
 
+    /// How long a command's read waits for a run in progress to stop - the loop's own sync, say, that its follow-up
+    /// started just before
     static let inCommandRunWait: TimeInterval = 1.5
 
     static func wouldRead(_ ending: MedtrumPumpManager.TempBasalEnd, pumpManager: MedtrumPumpManager) -> Bool {

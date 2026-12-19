@@ -1,6 +1,7 @@
 import Foundation
 
 public extension MedtrumPumpManager {
+    /// The settings screen keeps this many of them, the oldest settled going first
     internal static let uncertainDeliveriesKept = 20
 
     internal func noteUncertainDelivery(_ kind: UncertainDelivery.Kind, _ cause: UncertainDelivery.Cause, of dose: UnfinalizedDose) {

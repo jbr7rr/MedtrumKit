@@ -5,10 +5,17 @@ enum RecordSyncer {
     static let logger = MedtrumLogger(category: "RecordSyncer")
 
     enum Trigger: String {
+        /// The full sync the loop asks for, before the loop hears back: a few records only
         case loopSync = "loop sync"
+        /// After a full sync: the heartbeat's, or the rest of the loop's
         case fullSync = "full sync"
+        /// A heartbeat between full syncs, while doses wait on records the patch has written (or on their timeout), or
+        /// records it told of are unread
         case awaitingDoses = "awaiting doses"
+        /// Right before the patch is stopped: the last chance to read this session's records
         case beforeStop = "before stop"
+        /// After a command that ended a temp basal back to back, for the records of the temp basals ended so
+        /// (`MedtrumPumpManager.openTempBasalEnds`)
         case tempBasalEnds = "temp basal ends"
 
         var maxRecords: Int {
@@ -26,16 +33,23 @@ enum RecordSyncer {
         }
     }
 
+    /// How far back to go the first time we sync a patch. Without this, adopting a patch that has
+    /// been running for days would fetch its entire history one 30s-timeout request at a time.
     private static let initialBacklog = 20
 
+    /// A record that comes back unreadable is asked for once more, then skipped. Two skipped in a row end the run.
     static let maxBadRecordsInARow = 2
 
+    /// A temp basal's record starts on its patch start, to the second
     static let tempBasalStartTolerance: TimeInterval = 1
 
+    /// A bolus's record starts on the start its SetBolus answer gave, to the second
     static let bolusStartTolerance: TimeInterval = 1
 
+    /// Heartbeats can be frequent; while doses wait, read at most this often between full syncs
     private static let awaitingDosesInterval: TimeInterval = .minutes(1)
 
+    /// The before-stop read waits this long for a run in progress - which yields to the stop between two records
     static let beforeStopWait: TimeInterval = 35
 
     private struct RunState {
@@ -47,6 +61,7 @@ enum RecordSyncer {
     private enum Begin: Equatable {
         case began
         case running
+        /// The heartbeat's, run moments ago - `firstSince`: the first turned away since that run
         case throttled(firstSince: Bool)
     }
 
@@ -346,7 +361,9 @@ enum RecordSyncer {
 
     enum ReadResult {
         case record(GetRecordResponse)
+        /// The patch answered twice with nothing we can use: an error code, a garbled answer, a record that does not parse
         case bad(String)
+        /// No answer: the link is gone or unresponsive
         case linkLost(MedtrumWriteError)
     }
 
@@ -432,7 +449,9 @@ enum RecordSyncer {
     // MARK: - Fallback
 
     enum FallbackRule: Equatable {
+        /// Every record the patch told of after the dose ended was read, a while after it ended, and none was its
         case noRecord
+        /// It waited too long for records that could not be read
         case maximumWait
 
         var description: String {

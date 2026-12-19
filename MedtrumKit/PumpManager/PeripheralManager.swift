@@ -70,6 +70,7 @@ class PeripheralManager: NSObject {
         return isInvalidated
     }
 
+    /// How long a command waits for its answer, unless its caller has less time
     static let writeTimeout: TimeInterval = 30
 
     func writePacket(_ packet: any MedtrumBasePacketProtocol, timeout: TimeInterval? = nil) -> MedtrumWriteResult<Any> {

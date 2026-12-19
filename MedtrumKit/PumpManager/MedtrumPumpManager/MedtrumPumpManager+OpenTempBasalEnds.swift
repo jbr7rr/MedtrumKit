@@ -22,6 +22,7 @@ public extension MedtrumPumpManager {
         return age >= 0 && age < openTempBasalEndReadDelay
     }
 
+    /// How long a temp basal ended open waits for its records at most, read or not: its final is not put off further
     internal static let openTempBasalEndMaximumWait: TimeInterval = awaitingRecordTimeout
 
     internal func endOpen(_ dose: UnfinalizedDose, at endedAt: Date, patchEnd: Date?, lastRecord: Int?) {
@@ -87,6 +88,11 @@ public extension MedtrumPumpManager {
         return finalize(dose, deliveredUnits: parts.delivered, .byRecord)
     }
 
+    /// How much sooner than the next one's start the records of a temp basal ended back to back may end, and it still
+    /// have run up to the cancel: the cancel's answer (2 to 4 s on a slow link), the hand-over of the state before the set
+    /// (3 s at most as a rule), the set's round trip (4 to 9 s, one record's worth), and a second of each clock's
+    /// rounding. A host slower to take the state (up to `dosingHandOverTimeout`) can take it past: the temp basal then
+    /// ends where its records do, the schedule after it - as the patch ran it, waiting for the set.
     internal static let openRecordShortfallTolerance: TimeInterval = 20
 
     internal func settleOpenTempBasalEnds(readThrough: Int? = nil) -> [NewPumpEvent] {

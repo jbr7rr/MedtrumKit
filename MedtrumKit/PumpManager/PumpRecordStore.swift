@@ -34,8 +34,11 @@ public final class PumpRecordStore: ObservableObject {
         case failed(String)
     }
 
+    /// Newest first, and capped - this is a debug view, not an audit trail.
     private static let capacity = 200
 
+    /// Lower than the record cap on purpose: a dose is written here every time it is reported, not once,
+    /// so a temp basal re-sent on each batch fills this far faster than records arrive.
     private static let emittedCapacity = 200
 
     @Published public private(set) var records: [StoredPumpRecord] = []

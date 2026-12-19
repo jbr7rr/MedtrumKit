@@ -319,6 +319,7 @@ public extension MedtrumPumpManager {
         }
     }
 
+    /// Records that cannot be read for long pile them up: past this many, the oldest go
     private static let answeredBolusRecordsKept = 50
 
     func cancelBolus(completion: @escaping (LoopKit.PumpManagerResult<LoopKit.DoseEntry?>) -> Void) {

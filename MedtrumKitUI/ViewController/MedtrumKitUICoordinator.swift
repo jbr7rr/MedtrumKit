@@ -17,6 +17,7 @@ enum MedtrumUIScreen: Equatable {
     case patchDetailsScreen
     case patchPreviousDetailsScreen
     case pumpRecordsScreen
+    /// The records kept of one patch - the current one, or the one before
     case patchHistoryScreen(patchId: UInt64, isCurrentPatch: Bool)
 }
 

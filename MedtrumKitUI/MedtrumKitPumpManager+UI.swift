@@ -147,6 +147,7 @@ extension MedtrumPumpManager: PumpManagerUI {
         }
 
         if expiresAt <= Date.now {
+            // Patch is expired (might still run in grace period)
             return PumpLifecycleProgress(percentComplete: 100, progressState: .critical)
         }
 

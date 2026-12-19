@@ -80,6 +80,8 @@ public extension MedtrumPumpManager {
         }
     }
 
+    /// How long a suspend command waits for the patch to announce it, a temp basal of ours running - see
+    /// `awaitSuspendAnnouncement`
     internal static let suspendAnnouncementWait: TimeInterval = 2
 
     func resumeDelivery(completion: @escaping ((any Error)?) -> Void) {

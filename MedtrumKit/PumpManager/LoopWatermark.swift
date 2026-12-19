@@ -13,6 +13,8 @@ struct LoopWatermark {
 
     private var held: [Data: Interval] = [:]
 
+    /// How far before the watermark the pump events still reconciled reach (`pumpEventReconciliationWindow`, 3 h by
+    /// default): kept for trimming the ones after them
     private static let retention: TimeInterval = 6 * 60 * 60
 
     init(date: Date? = nil) {

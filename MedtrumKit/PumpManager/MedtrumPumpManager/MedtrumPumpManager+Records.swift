@@ -32,14 +32,24 @@ public extension MedtrumPumpManager {
 
     // MARK: - Doses awaiting their record
 
+    /// How long a finished dose waits for its record, once every record the patch has written has been read
     internal static let awaitingRecordTimeout: TimeInterval = .minutes(15)
 
+    /// How long a finished dose waits for its record at most, read up or not
     internal static let awaitingRecordMaximumWait: TimeInterval = .minutes(60)
 
+    /// How far from when its command went out, on the patch clock, the record of a dose whose answer was lost may start
     internal static let recordMatchWindow: TimeInterval = 60
 
+    /// How long before when its answer came - its `sentAt` (`UnfinalizedDose.init(rawValue:)`) - on the patch clock, a
+    /// record in the backlog may start to be that of the bolus the released driver had in flight
+    /// (`releasedBolusBacklogRecordWindow`). The patch starts delivering before it answers, a second or so (device
+    /// 2026-10-14); the rest is an answer late on a slow link.
     internal static let releasedBolusBacklogRecordLead: TimeInterval = 10
 
+    /// How long before when its command went out, on the patch clock, a bolus of ours whose answer was lost may have its
+    /// record start - the skew is known to a few seconds (protocol fact C1): a record starting later is never taken for
+    /// the bolus the released driver had in flight, which ran before it (`releasedBolusRecordBounds`)
     internal static let lostAnswerBolusRecordLead: TimeInterval = 5
 
     internal static func isReleasedDriversBolus(_ dose: UnfinalizedDose, _ snapshot: UnfinalizedDose.State? = nil) -> Bool {
@@ -479,6 +489,7 @@ public extension MedtrumPumpManager {
         return taken
     }
 
+    /// The unmatched bolus records looked at, and those possibly ours, kept: a patch session's worth, and some
     private static let unmatchedBolusRecordsKept = 50
 
     internal func noteAnsweredBolusRecordTaken(by response: GetRecordResponse) {

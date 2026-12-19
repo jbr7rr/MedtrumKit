@@ -12,14 +12,28 @@ struct BolusStallWatch {
 }
 
 extension MedtrumPumpManager {
+    /// No step for longer than this while the patch keeps answering: stalled. 7,550 step intervals of 1,456 boluses in
+    /// the user's logs (June-November 2026): p99 8.8 s, the longest 17.0 s - a step displaced by a full status or a
+    /// notification in between; the longest silence before the first step, between steps or before the completion of
+    /// a bolus judged, 17.0 s. The stall of 2026-10-13: 40, 38, 36, 34, ... s.
     static let bolusStallThreshold: TimeInterval = 25
 
+    /// A gap closed above this is logged, for tuning the threshold; a step closing one at most this long is at the patch's
+    /// pace
     static let bolusSlowStepGap: TimeInterval = MedtrumPumpManager.bolusStallThreshold / 2
 
+    /// A smaller bolus is not judged: it is done before it could stall visibly. The slowest patch's own pace is 8.2 s a
+    /// step of 0.1 U (the slowest bolus's median interval, 0.73 U/min): 0.3 U is done in 24.6 s, under the threshold.
+    /// Leaves most SMBs out (1,657 of 2,765 boluses in the logs), whose completion can come well after their last step.
     static let bolusStallMinimumUnits = 0.35
 
+    /// Steps at the patch's pace in a row - the completion the last - after which a stalled bolus that completed in full
+    /// was delivered slowly: its warning is retracted
     static let bolusStallResumeSteps = 3
 
+    /// No usable status for longer than this: the link was gone, not the bolus - judged from the next status on. While a
+    /// bolus ran on a working link the patch was never silent longer than 14.3 s; the stall's steps came 40 s apart at
+    /// most, with nothing in between where the patch sends only its steps - as it does in 2 of 3 boluses.
     static let bolusLinkSilence: TimeInterval = 60
 
     internal func startBolusStallWatch(_ dose: UnfinalizedDose, answeredUptime: TimeInterval) {

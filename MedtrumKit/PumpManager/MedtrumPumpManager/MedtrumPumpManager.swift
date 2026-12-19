@@ -41,8 +41,13 @@ public class MedtrumPumpManager: DeviceManager {
 
     var openTempBasalEndReadAwaitsBolus = false
 
+    /// How long after a temp basal ended back to back its records are read, at the earliest - see
+    /// `readOpenTempBasalEndsSoon`: the loop's bolus, right behind the temp basal, has the link first. Only tests change it.
     var openTempBasalEndReadDelay: TimeInterval = 5
 
+    /// How long a command waits for the host to take the state before it writes a bolus or a temp basal - see
+    /// `handOverState`. Well past the 3 s a host can take as it saves (device 2026-10-23 21:43, a bolus of 2.05 U).
+    /// Only tests change it.
     var dosingHandOverTimeout: TimeInterval = 10
 
     var earlyBolusCompletion: EarlyBolusCompletion?
@@ -62,7 +67,10 @@ public class MedtrumPumpManager: DeviceManager {
     let backgroundReadsStopped = Locked(false)
 
     var lastFinalsSentAt = Date.distantPast
+    /// Without a batch for a while - no patch, or the host could not store the last one - the unconfirmed finals are
+    /// sent on their own, this often at most
     static let unconfirmedFinalsResendInterval: TimeInterval = .minutes(1)
+    /// A host that never confirms would have the finals pile up for good: one fixed this long ago is given up on
     static let unconfirmedFinalMaximumAge: TimeInterval = .hours(24)
 
     var heldForUnconfirmedRead: [UnfinalizedDose] = []
@@ -75,6 +83,7 @@ public class MedtrumPumpManager: DeviceManager {
     let activeCommands = Locked([UUID: Date]())
     let lastCommandEndedAt = Locked(Date.distantPast)
     let loopWaits = Locked([UUID: Date]())
+    /// `ensureConnected` can orphan its completion; a command not finished this long after it connected no longer counts
     static let commandActivityTimeout: TimeInterval = .minutes(3)
 
     let commandLock = NSRecursiveLock()
@@ -183,10 +192,14 @@ public class MedtrumPumpManager: DeviceManager {
         link = nil
     }
 
+    /// background sync, doesn't lock loops
     static let heartbeatSyncFreshnessInterval: TimeInterval = .minutes(2.5)
 
+    /// start of the loop, try to avoid syncs
     static let loopSyncFreshnessInterval: TimeInterval = .minutes(4.5)
 
+    /// background sync for a bolus past its deadline: sooner than the freshness interval, but not on every heartbeat -
+    /// a full status may still show it delivering
     static let overdueBolusSyncInterval: TimeInterval = .minutes(1)
 
     static let patchTimeRefreshInterval: TimeInterval = .minutes(30)
@@ -204,10 +217,14 @@ public class MedtrumPumpManager: DeviceManager {
     }
 
     public static var onboardingSupportedBasalRates: [Double] {
+        // During onboard, we assume 300u -> 0.00-30U/hr
+        // 0 U/hr is a supported scheduled basal rate
         (0 ... 600).map { Double($0) / 20 }
     }
 
     public static var onboardingSupportedBolusVolumes: [Double] {
+        // 0.05 units for rates between 0.05-30U
+        // 0 is not a supported bolus volume
         (1 ... 600).map { Double($0) / 20 }
     }
 
@@ -232,6 +249,7 @@ public class MedtrumPumpManager: DeviceManager {
         supportedBasalRates.last(where: { $0 <= unitsPerHour + Self.stepNoise }) ?? 0
     }
 
+    /// How far below a step a value may be and still be on it: floating point noise, far less than a step
     internal static let stepNoise = 1e-9
 
     public var supportedBasalRates: [Double] {
@@ -239,6 +257,8 @@ public class MedtrumPumpManager: DeviceManager {
             return MedtrumPumpManager.onboardingSupportedBasalRates
         }
 
+        // 300U -> 0.05-30U
+        // 200U -> 0.05-25U
         return state.pumpName.contains("300U") ? MedtrumPumpManager.onboardingSupportedBasalRates : (0 ... 500)
             .map { Double($0) / 20 }
     }

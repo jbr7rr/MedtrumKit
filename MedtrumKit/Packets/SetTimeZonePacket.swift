@@ -18,6 +18,8 @@ class SetTimeZonePacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
     }
 
     static func patchOffset(_ offset: TimeInterval) -> TimeInterval {
+        // Workaround for bug where it fails to set timezone > GMT + 12
+        // if offset is > 12 hours, subtract 24 hours
         offset > .hours(12) ? offset - .hours(24) : offset
     }
 

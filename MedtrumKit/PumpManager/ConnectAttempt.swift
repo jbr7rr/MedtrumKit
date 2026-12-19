@@ -2,7 +2,12 @@ import Foundation
 
 final class ConnectAttempt {
     enum Patience {
+        /// Reported back once its own budget is spent, even though the connect lives on. What every
+        /// real caller wants: the loop and the UI need an answer in bounded time.
         case bounded
+        /// Waits for whatever actually resolves the attempt. For internal bookkeeping and log lines,
+        /// which have no deadline to miss - handing those a budget makes the log announce that a
+        /// reconnect failed while its connect is still pending and about to succeed.
         case untilResolved
     }
 

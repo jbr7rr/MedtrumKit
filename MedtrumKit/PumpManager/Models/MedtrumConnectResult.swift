@@ -11,8 +11,14 @@ public enum MedtrumConnectError: LocalizedError {
     case failedToConnectToDevice
     case isBolussing
     case isSuspended
+    /// A bolus refused: on the patch's 0.05 U steps - floored, as it is sent - it is none. Nothing was sent.
     case isBelowMinimumBolus
+    /// A bolus or a temp basal not written: the host did not take the state with it pending in time - see
+    /// `MedtrumPumpManager.handOverPendingDose`. `tempBasalCancelled`: the temp basal running was cancelled before;
+    /// else nothing was sent.
     case stateNotSaved(tempBasalCancelled: Bool)
+    /// A command refused: no patch session runs - none activated, or the last one ended - see
+    /// `MedtrumPumpManager.ensureConnectedAndActive`
     case noActivePatch
 
     public var errorDescription: String? {

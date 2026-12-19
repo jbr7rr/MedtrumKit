@@ -15,19 +15,33 @@ public class UnfinalizedDose {
     public var decisionId: UUID?
 
     public enum FinishReason: String {
+        /// The patch reported the bolus complete, with what it delivered - or the temp basal ran its course
         case completed
+        /// Stopped on our request: a cancelled bolus, a temp basal cancelled, replaced or suspended
         case cancelled
+        /// The bolus was over by the time we heard from the patch again, and we never saw how it ended
         case completionNotSeen
+        /// The patch session ended under it. Its record is unreachable, so it is finalized at once.
         case interrupted
     }
 
     public enum Confirmation: String {
         case confirmed
+        /// Its command went out and no usable answer came back: the patch may or may not be delivering it. Never sent
+        /// again. A bolus is reported running, counted in full, until a notification shows it delivering or its
+        /// deadline passes. A temp basal is kept unreported (`MedtrumPumpState.unconfirmedTempBasal`) until a status
+        /// or its record shows it ran, or every record the patch told of long enough after it ended at the latest was
+        /// read.
         case uncertain
     }
 
+    /// A running bolus's end is estimated, and an end we never saw extrapolated, at this rate. Patches were seen
+    /// delivering at 0.77–1.67 U/min, so on a slow patch the estimated end is early: 3 U ran about 55 s past it at
+    /// 0.77 U/min. Deadlines go by `deadlineBolusUnitsPerMinute`, not this.
     static let observedBolusUnitsPerMinute = 1.0
 
+    /// What a bolus's deadline assumes the patch delivers at least - slow patches reach 0.77 U/min - plus
+    /// `deliveryGrace`. Only matters once the link was lost: a late deadline costs nothing in insulin.
     static let deadlineBolusUnitsPerMinute = 0.5
     static let deliveryGrace: TimeInterval = .minutes(2)
 
@@ -842,6 +856,7 @@ public class UnfinalizedDose {
     }
 
     public enum TempBasalEstimateSource: String {
+        /// The amount the last status of its segment showed, and its rate since
         case status
         case rateTimesDuration = "rate × duration"
     }

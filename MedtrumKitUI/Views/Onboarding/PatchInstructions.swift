@@ -449,7 +449,7 @@ struct PatchStepCard: View {
                 }
             }
             .padding()
-            .padding(.bottom, 40)
+            .padding(.bottom, 40) // room for the page indicator
         }
         .scrollIndicatorsFlash(onAppear: true)
     }

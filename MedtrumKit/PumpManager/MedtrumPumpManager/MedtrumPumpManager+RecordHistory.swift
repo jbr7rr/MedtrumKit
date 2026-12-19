@@ -2,12 +2,20 @@ import Foundation
 
 public struct RecordHistoryFill: Equatable {
     public enum Stop: Equatable {
+        /// Every record missing was asked for
         case done
+        /// `limit` records asked for: the rest is for the next call
         case limitReached
+        /// No session runs - or no history is kept
         case noSession
+        /// A bolus runs: the link is its notifications'
         case bolusRunning
+        /// A command holds the link - never waited for - or another operation, or the record sync, waits for it or runs:
+        /// yielded to
         case linkBusy
+        /// No answer, or no link
         case linkLost(String)
+        /// The session ended, or the patch changed, as it read
         case sessionChanged
     }
 
@@ -17,6 +25,7 @@ public struct RecordHistoryFill: Equatable {
 }
 
 extension MedtrumPumpManager {
+    /// Records one fill asks for at most
     public static let recordHistoryPageSize = 20
 
     public func recordHistoryPatches() -> [UInt64] {

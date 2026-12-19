@@ -445,6 +445,10 @@ public class MedtrumPumpState: RawRepresentable {
 
     private let bolusCancels = Locked<[BolusCancel]>([])
 
+    /// A cancel's longest run: a connect - joining one past didConnect, its session watchdog 150 s
+    /// (`BluetoothManager`), the steps before it 15 s each - the wait for the command lock (`commandActivityTimeout`,
+    /// 3 min) and the write (`PeripheralManager.writeTimeout`, 30 s): some 6 min, rounded up. Only a backstop for one
+    /// orphaned: its bolus over, a cancel shows `.canceling` no longer anyway, and one of none known never does.
     static let cancelBolusBackstop: TimeInterval = .minutes(7)
 
     weak var doseLock: NSRecursiveLock?

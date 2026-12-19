@@ -5,35 +5,58 @@ public struct UncertainDelivery: RawRepresentable, Equatable {
 
     public enum Kind: String {
         case bolus
+        /// A temp basal whose command went unanswered
         case tempBasal
+        /// The cancel of a running temp basal, unanswered
         case tempBasalCancel
     }
 
     public enum Cause: String {
+        /// The patch did not answer the command
         case unanswered
+        /// The bolus was over by the time the patch was heard from again: how it ended was not seen
         case endNotSeen
+        /// The app was gone while the command was out
         case appRestarted
+        /// The patch was deactivated during the bolus
         case patchDeactivated
+        /// A status showed the patch running a temp basal that is none of ours: one the app was gone before saving, say
         case unknownSegment
+        /// The running bolus stopped advancing while the patch kept answering - a possible occlusion the patch has not
+        /// raised: it counts what it was set to deliver, whether it went in or not. See `stalledFor`.
         case stalled
     }
 
     public enum Outcome: String {
+        /// Final from the patch's records
         case byRecord
+        /// Final without its record, from our estimate - counted in full, for a bolus the patch never confirmed
         case byEstimate
+        /// The patch's records show it never ran
         case neverRan
+        /// Given up on unconfirmed - a later command replaced it, or the patch session ended - not counted, though the
+        /// patch may have run it
         case notConfirmed
+        /// Its dose was found final, how is not known - the app was gone as it was finalized
         case final
+        /// Its dose is no longer tracked
         case untracked
+        /// A temp basal the driver has no dose of, seen running: what it delivers is not counted
         case notCounted
     }
 
     public enum Phase: Equatable {
+        /// A bolus, counted in full until its record says what it delivered
         case countedInFull
+        /// A bolus that ended, counted as what the patch reported it delivered until its record says
         case countedAs(Double)
+        /// A temp basal not reported to the host until a status or its record shows it ran
         case notReported
+        /// Shown to have run, or to have ended: final once its record is read
         case awaitingRecord
+        /// A temp basal counted as running until a status shows whether the cancel stopped it
         case countedRunning
+        /// A status showed the temp basal running after the cancel
         case stillRunning
         case settled(Outcome)
     }
@@ -113,6 +136,7 @@ public struct UncertainDelivery: RawRepresentable, Equatable {
         outcome != nil
     }
 
+    /// How long one stays listed once settled
     static let keptSettled: TimeInterval = .hours(24)
 
     static func kept(_ deliveries: [UncertainDelivery], at now: Date) -> [UncertainDelivery] {

@@ -96,6 +96,7 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         }
 
         let state = PatchState(rawValue: totalData[0]) ?? .none
+        // a single byte is a valid state-only update, if a field mask follows, both of its bytes must be present
         guard totalData.count >= 3 else {
             return SynchronizePacketResponse(state: state, activeAlarms: [], truncated: totalData.count == 2)
         }
@@ -128,6 +129,9 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         let present = NotificationPacket.fields.filter { fieldMask & $0.mask != 0 }
         let expectedLength = present.reduce(0) { $0 + $1.size }
 
+        // A basal field of type none can come as its type byte alone - device 2026-10-26 10:08:55, a halt as the reservoir
+        // ran dry: 16 bytes for the 27 its mask announces, storage and the rest in their places after it. Told by the
+        // length: exactly that much short, the type byte none. It carries no basal: none is taken from it.
         let basalOffset = present.prefix(while: { $0.mask != MASK_BASAL }).reduce(0) { $0 + $1.size }
         let isBasalTypeOnly = fieldMask & MASK_BASAL != 0 &&
             syncData.count == expectedLength - (NotificationPacket.basalSize - 1) &&
@@ -172,6 +176,7 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         let parse: (Data, Int, inout SynchronizePacketResponse) -> Void
     }
 
+    /// The basal field in full - see `handle` for the one of type none that is its type byte alone
     private static let basalSize = 12
 
     private static let fields: [Field] = [
@@ -225,6 +230,9 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         },
         Field(mask: MASK_ALARM, size: 4) { data, offset, output in
             let flags = UInt16(data.subdata(in: offset ..< offset + 2).toUInt64())
+            // Bit i is the i-th alarm state as AAPS lists them, none at 0: bits 1 to 3 are the warnings, the rest comes
+            // from the patch state. Not the raw values - those only number the cases. Bit 8 is reservoir empty, which
+            // AAPS doesn't map: device 2026-10-26 09:08:55, 0x0104 with state 98, and the alarm record #1643 of bit 8.
             let warnings: [(bit: UInt16, alarm: AlarmState)] = [
                 (1, .PumpLowBattery), (2, .PumpLowReservoir), (3, .PumpExpiresSoon), (8, .ReservoirEmpty)
             ]

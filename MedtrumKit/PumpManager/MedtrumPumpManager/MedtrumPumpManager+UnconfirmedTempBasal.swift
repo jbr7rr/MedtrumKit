@@ -1,6 +1,8 @@
 import LoopKit
 
 public extension MedtrumPumpManager {
+    /// How much earlier than when its command went out an unanswered temp basal is dated from the start its segment or
+    /// record shows: the skew is known to a few seconds only
     internal static let unansweredStartSlack: TimeInterval = 5
 
     internal func holdForUnconfirmedRead(_ dose: UnfinalizedDose) -> Bool {

@@ -29,7 +29,7 @@ extension MedtrumBasePacketProtocol {
             UInt8(content.count + 5),
             commandType,
             sequenceNumber,
-            0
+            0 // pkgIndex
         ])
 
         let tmp = header + content
@@ -64,6 +64,7 @@ extension MedtrumBasePacketProtocol {
 
     mutating func decode(_ data: Data) {
         if totalData.isEmpty {
+            // header 6 bytes + CRC byte
             guard data.count >= 7 else {
                 failed = true
                 return
@@ -86,6 +87,7 @@ extension MedtrumBasePacketProtocol {
             return
         }
 
+        // fragment header (4 bytes) + CRC byte
         guard data.count >= 5 else {
             failed = true
             return

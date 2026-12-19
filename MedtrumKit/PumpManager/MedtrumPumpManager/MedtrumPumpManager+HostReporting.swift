@@ -285,6 +285,7 @@ public extension MedtrumPumpManager {
         }
     }
 
+    /// The latest boluses final from our estimate kept for their record: a patch session's worth, and some
     private static let bolusesFinalWithoutRecordKept = 50
 
     internal func finalize(

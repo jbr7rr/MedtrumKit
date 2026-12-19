@@ -2,6 +2,8 @@ import Foundation
 import LoopKit
 
 class MedtrumDoseProgressReporter: DoseProgressTimerEstimator {
+    // Below 1, so a dose the patch reported as fully delivered doesn't read as complete before the patch confirms it.
+    // High enough for the "x of y U" display to round to the full amount.
     private static let maxUnconfirmedPercent = 0.999
 
     private struct Snapshot: Equatable {
@@ -54,6 +56,7 @@ class MedtrumDoseProgressReporter: DoseProgressTimerEstimator {
     }
 
     override func timerParameters() -> (delay: TimeInterval, repeating: TimeInterval) {
+        // updates are pushed by the pump manager; the timer required by the base class only re-reports the snapshot
         let interval = TimeInterval.seconds(30)
         return (delay: interval, repeating: interval)
     }

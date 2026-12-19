@@ -63,6 +63,8 @@ class PatchSettingsViewModel: ObservableObject {
     }
 
     var alarmOptions: [Double] {
+        // Hide all options with light & vibrations
+        // This feature is discontinued
         Array(6 ... 7).map({ Double($0) })
     }
 

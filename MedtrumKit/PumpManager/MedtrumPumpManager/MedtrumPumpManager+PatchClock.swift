@@ -1,8 +1,13 @@
 import Foundation
 
 public extension MedtrumPumpManager {
+    /// How far apart a temp basal's end on the patch clock - taken to ours through the skew - and where we saw it end
+    /// may be and still be the same: the skew is known to a few seconds only (`unansweredStartSlack`), and an answer
+    /// takes a second or two to come back. Further apart, the patch had stopped it earlier: the gap is the schedule's.
     internal static let patchEndTolerance: TimeInterval = unansweredStartSlack
 
+    /// No final ends this close to its start by an end we worked out: it would be dropped by the host as 0-duration, and
+    /// what it delivered with it - our observed end stands instead
     internal static let shortestComputedDuration: TimeInterval = 1
 
     internal func stopBeforeCancel(of dose: UnfinalizedDose, patchEnd: Date, cancelSentAt: Date, logging: Bool = true) -> Date? {
@@ -136,6 +141,8 @@ public extension MedtrumPumpManager {
         state.basalDose.type != .tempBasal && !state.basalDoseIsPlaceholder ? state.basalDose.startDate : nil
     }
 
+    /// How far after a dose of another basal kind a temp basal is dated at the earliest, when its start would be the same
+    /// instant: just after, the order unmistakable
     internal static let afterFinal: TimeInterval = 0.001
 
     internal static func earliestAfter(_ dose: UnfinalizedDose) -> Date {

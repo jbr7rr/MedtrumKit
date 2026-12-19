@@ -87,18 +87,32 @@ public extension MedtrumPumpManager {
         doseReportLock.withLock { pendingTempBasalEndStorage }
     }
 
+    /// At most this many records are read for a temp basal as it ends - its parts and a bolus or two: a backlog is left
+    /// to the record sync, and our estimate stands in
     internal static let tempBasalEndMaxRecords = 8
 
+    /// How long one record may take to come back as a temp basal ends: 4 to 9 s on a slow link (a fragment every 1.3 s
+    /// or so, device logs 2026-10). A link that does not answer by then is not waited on any longer.
     internal static let tempBasalEndRecordTimeout: TimeInterval = 10
 
+    /// How long the records of a temp basal as it ends may take to read, all of them: the command that ended it - and the
+    /// loop waiting on it - is held up meanwhile. Two records' worth, for one whose parts the patch split at midnight, or
+    /// with a bolus's record ahead of its own: the reading stops as soon as the ones read settle it. Past it, our
+    /// estimate stands in.
     internal static let tempBasalEndReadBudget: TimeInterval = 2 * tempBasalEndRecordTimeout
 
+    /// The same, read off a command, the patch suspended - halted or told to - and no command waiting for the link
+    /// (`readsLongerAsTempBasalEnds`): nothing the loop sends can deliver meanwhile, nor is held up, and the host has
+    /// the temp basal delivering through the suspension until its final - IOB overstated, never understated. A slow
+    /// link takes 4 to 7 s a record (device 2026-10-22 20:18:59-20:19:20: four in 21 s, past `tempBasalEndReadBudget`).
+    /// Checked before each record: a command come meanwhile waits for the one in flight at most, as within the budget.
     internal static let tempBasalEndSuspendedReadBudget: TimeInterval = 6 * tempBasalEndRecordTimeout
 
     internal var readsLongerAsTempBasalEnds: Bool {
         doseReportLock.withLock { state.basalDose.type == .suspend } && !isCommandActive && !isLoopWaiting
     }
 
+    /// No record is asked for with less of that budget left than a round trip takes
     internal static let tempBasalEndRecordReadMinimum: TimeInterval = 1.5
 
     internal func beginTempBasalEnd(
@@ -297,6 +311,15 @@ public extension MedtrumPumpManager {
         }
     }
 
+    /// No status within this long of a restart, the temp basal restored waiting on its read goes final from our
+    /// estimate - see `takeOverTempBasalEndFromLastRun`. The patch is back within seconds of a relaunch in reach (device
+    /// log 2026-10-20 13:38:37, its status 2 s later). Past that it may be out of reach for long - and the suspend held
+    /// behind it, which the host would otherwise have again within `unconfirmedFinalsResendInterval`, is worth more
+    /// than the record: kept from the host, it has the temp basal deliver through the suspension, an error growing by
+    /// the minute, while our estimate is off by the temp basal's rate × the age of its last status at most. Checked
+    /// as it runs out, on a timer set at the restart (`tempBasalEndFromLastRunCheckDelay`) - and where the finals the
+    /// host has yet to confirm are sent again, which needs no link (`resendUnacknowledgedFinalsIfDue`): the loop's
+    /// every run. Nor is one restored that ended this long ago: a run before waited it out already.
     internal static let tempBasalEndFromLastRunLinkWait: TimeInterval = unconfirmedFinalsResendInterval
 
     internal static var tempBasalEndFromLastRunCheckDelay: TimeInterval = tempBasalEndFromLastRunLinkWait

@@ -198,6 +198,7 @@ public extension MedtrumPumpManager {
         }
     }
 
+    /// The completion the patch sends after a cancel comes within a second or so
     private static let cancelledBolusCompletionWindow: TimeInterval = .minutes(2)
 
     @discardableResult internal func completeBolusByItsRecord(

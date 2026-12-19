@@ -36,6 +36,7 @@ public extension MedtrumPumpManager {
         }
     }
 
+    /// How long a command waits for the host to take the state before it reads records, or fails a bolus or a temp basal
     internal static let stateHandOverTimeout: TimeInterval = 3
 
     internal func ensureConnectedAndActive(isCommand: Bool = true, _ completion: @escaping (MedtrumConnectError?) -> Void) {
