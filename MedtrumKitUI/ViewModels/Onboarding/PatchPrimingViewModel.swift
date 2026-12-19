@@ -223,7 +223,7 @@ class PatchPrimingViewModel: ObservableObject {
         }
 
         updateState()
-        primeProgress = Double(pumpManager.state.primeProgress) / 240
+        primeProgress = min(Double(pumpManager.state.primeProgress) / 255, 1)
 
         let pumpState = pumpManager.state.pumpState
 
