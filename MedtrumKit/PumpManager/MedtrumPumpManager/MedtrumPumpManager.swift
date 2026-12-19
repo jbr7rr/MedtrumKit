@@ -152,12 +152,6 @@ public class MedtrumPumpManager: DeviceManager {
             name: UIApplication.didEnterBackgroundNotification,
             object: nil
         )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(appMovedToForeground),
-            name: UIApplication.willEnterForegroundNotification,
-            object: nil
-        )
 
         takeOverPendingBolus()
         takeOverPendingTempBasal()
@@ -357,17 +351,8 @@ public class MedtrumPumpManager: DeviceManager {
         issueHeartbeatIfNeeded()
     }
 
-    private let backgroundTask = BackgroundTask()
     @objc func appMovedToBackground() {
         recordHistory?.commit()
-        if state.useSilentTones {
-            log.info("Starting silent tones")
-            backgroundTask.startBackgroundTask()
-        }
-    }
-
-    @objc func appMovedToForeground() {
-        backgroundTask.stopBackgroundTask()
     }
 }
 

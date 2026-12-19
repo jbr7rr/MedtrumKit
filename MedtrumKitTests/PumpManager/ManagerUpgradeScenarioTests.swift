@@ -1046,7 +1046,6 @@ final class ManagerUpgradeScenarioTests: MedtrumManagerTestCase {
             "alarmSetting": AlarmSettings.BeepOnly.rawValue,
             "expiryMode": ExpiryMode.default.rawValue,
             "notificationAfterActivation": 72 * Self.hour,
-            "useSilentTones": false
         ]
         raw["bolusDose"] = bolusDose
         return raw
