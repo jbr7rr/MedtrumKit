@@ -1,11 +1,7 @@
 import Foundation
 @testable import MedtrumKit
 
-/// Builds what the patch sends, for scenarios whose bytes no log has: answers fragmented and checksummed the way the
-/// patch does it, records laid out as `GetRecordPacket` reads them, and notifications.
 enum PatchBytes {
-    /// An answer to `command` carrying `body` - everything after the response code - one hex string per fragment: the
-    /// first holds the header and 13 bytes of it, every further one 15, each ends in the CRC of what it carries
     static func answer(command: UInt8, sequence: UInt8 = 0, body: Data) -> [String] {
         let total = Data([UInt8(6 + body.count), command, sequence, 1, 0, 0]) + body
 
@@ -22,7 +18,6 @@ enum PatchBytes {
         return fragments.map { ($0 + Crc8.calculate($0)).hexEncodedString() }
     }
 
-    /// A GET_RECORD answer with a BOLUS record
     static func bolusRecord(sequence: Int, patchId: UInt64, start: Date, amount: Double, delivered: Double) -> [String] {
         var payload = Data([1, 0, 0, 0])
         payload += start.toMedtrumSeconds()
@@ -31,7 +26,6 @@ enum PatchBytes {
         return answer(command: CommandType.GET_RECORD, body: recordHeader(type: 1, sequence: sequence, patchId: patchId) + payload)
     }
 
-    /// A GET_RECORD answer with a BASAL record
     static func basalRecord(
         sequence: Int,
         patchId: UInt64,
@@ -49,13 +43,10 @@ enum PatchBytes {
         return answer(command: CommandType.GET_RECORD, body: recordHeader(type: 2, sequence: sequence, patchId: patchId) + payload)
     }
 
-    /// A GET_RECORD answer with a record no dose is matched against - an ALARM (3), a type 10, ... - its payload zeros
     static func otherRecord(type: UInt8, sequence: Int, patchId: UInt64) -> [String] {
         answer(command: CommandType.GET_RECORD, body: recordHeader(type: type, sequence: sequence, patchId: patchId) + Data(count: 16))
     }
 
-    /// A GET_RECORD answer with a record framed as the patch frames it: the length byte counting the record from 0xAA,
-    /// the payload, the record's CRC-32/MPEG-2 (little-endian), then the one byte that follows a record
     static func framedRecord(type: UInt8, sequence: Int, patchId: UInt64, payload: Data) -> [String] {
         var record = recordHeader(type: type, sequence: sequence, patchId: patchId) + payload
         record[1] = UInt8(record.count + 4)
@@ -63,7 +54,6 @@ enum PatchBytes {
         return answer(command: CommandType.GET_RECORD, body: record + Data([0]))
     }
 
-    /// CRC-32/MPEG-2: poly 0x04C11DB7, init 0xFFFFFFFF, not reflected, no final xor - what a record ends in
     static func crc32Mpeg2(_ data: Data) -> UInt32 {
         var crc: UInt32 = 0xFFFF_FFFF
         for byte in data {
@@ -75,7 +65,6 @@ enum PatchBytes {
         return crc
     }
 
-    /// An answer to CancelTempBasal, SetTempBasal or ResumePump: the segment the command started
     static func segmentAnswer(
         command: UInt8,
         type: BasalType,
@@ -90,8 +79,6 @@ enum PatchBytes {
         return answer(command: command, body: body)
     }
 
-    /// A notification showing only a basal segment, as the patch pushes one when it changes, in patch state `state`,
-    /// having delivered `delivered` so far
     static func basalNotification(
         type: BasalType,
         sequence: Int,
@@ -109,7 +96,6 @@ enum PatchBytes {
         return data.hexEncodedString()
     }
 
-    /// A notification of the suspended state carrying only when the patch suspended, as it sends one after a suspend
     static func suspendNotification(suspendedAt: Date) -> String {
         (Data([PatchState.suspended.rawValue, 0x01, 0x00]) + suspendedAt.toMedtrumSeconds()).hexEncodedString()
     }

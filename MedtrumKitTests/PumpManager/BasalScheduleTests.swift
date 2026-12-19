@@ -4,14 +4,6 @@ import XCTest
 
 final class BasalScheduleTests: XCTestCase {
     func testScheduleToData() throws {
-        // Basal profile with 7 elements:
-        // 00:00 : 2.1
-        // 04:00 : 1.9
-        // 06:00 : 1.7
-        // 08:00 : 1.5
-        // 16:00 : 1.6
-        // 21:00 : 1.7
-        // 23:00 : 2
         let input: [LoopKit.RepeatingScheduleValue<Double>] = [
             LoopKit.RepeatingScheduleValue(startTime: .hours(0), value: 2.1),
             LoopKit.RepeatingScheduleValue(startTime: .hours(4), value: 1.9),

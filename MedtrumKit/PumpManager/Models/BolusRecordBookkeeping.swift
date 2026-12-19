@@ -1,25 +1,14 @@
 import Foundation
 
-/// A bolus of ours that went final without its record - from our estimate - kept for its record, should it come after
-/// all: it matches no dose then, and is not one the host is missing - but what it delivered may not be what the host
-/// has (`MedtrumPumpManager.tellOfBolusRecord`, `compare`)
 public struct BolusFinalWithoutRecord: RawRepresentable, Equatable {
     public typealias RawValue = [String: Any]
 
     public let units: Double
-    /// What its final said it delivered: what the host has
     public let delivered: Double
     public let sentAt: Date
-    /// Where it started on the patch clock, as its answer said - nil, its answer was lost
     public let pumpStartTime: Date?
-    /// The record its answer named - nil, its answer was lost
     public let recordSequence: Int?
-    /// The possible record taken for its own as it went final (`MedtrumPumpManager.settlePossibleBolusRecords`) - nil,
-    /// none was, or kept before they were: its own read later, that one is another bolus's, the host missing it
     public let taken: PossibleBolusRecord?
-    /// Saved in flight by the released driver: `sentAt` is when its answer came. A record of its amount starting from a
-    /// while before then up to its deadline is its own (`MedtrumPumpManager.releasedBolusRecordBounds`,
-    /// `tellOfBolusRecord`).
     public let datedByItsAnswer: Bool
 
     public init(
@@ -46,7 +35,6 @@ public struct BolusFinalWithoutRecord: RawRepresentable, Equatable {
         }
         self.init(
             units: units,
-            // Kept before what it delivered was: counted in full, as one whose answer was lost
             delivered: rawValue["delivered"] as? Double ?? units,
             sentAt: sentAt,
             pumpStartTime: rawValue["pumpStartTime"] as? Date,
@@ -68,16 +56,12 @@ public struct BolusFinalWithoutRecord: RawRepresentable, Equatable {
     }
 }
 
-/// A bolus record that matched no dose of ours, but could be one whose answer was lost, still waiting on its record - by
-/// its amount, starting further from when it went out than its record would: kept until that bolus settles
-/// (`MedtrumPumpManager.settlePossibleBolusRecords`)
 public struct PossibleBolusRecord: RawRepresentable, Equatable {
     public typealias RawValue = [String: Any]
 
     public let sequence: Int
     public let amount: Double
     public let delivered: Double
-    /// On the patch clock
     public let startTime: Date
 
     public init(sequence: Int, amount: Double, delivered: Double, startTime: Date) {

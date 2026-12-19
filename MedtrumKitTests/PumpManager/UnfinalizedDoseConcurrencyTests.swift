@@ -2,9 +2,6 @@
 import LoopKit
 import XCTest
 
-/// A dose is changed and read on several queues at once - the BLE queue, commands, the host's delegate queue, the
-/// record sync. Every transition is one step, and every read of more than one field is one read, so nothing ever sees
-/// a dose finished with an amount from before it finished.
 final class UnfinalizedDoseConcurrencyTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_694_631_000)
 
@@ -34,7 +31,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
                     finishes.mutate { $0 += 1 }
                 }
             case 0:
-                // always below the completion amount
                 dose.updateProgress(delivered: Double(index % 39) * 0.05, at: t0.addingTimeInterval(Double(index) / 100))
             case 1:
                 let snapshot = dose.snapshot
@@ -42,7 +38,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
                     inconsistent.mutate { $0 += 1 }
                 }
             default:
-                // saved while it finishes: before or after, never half-way
                 let raw = dose.rawValue
                 if raw["finishedAt"] != nil, raw["deliveredUnits"] as? Double != completed {
                     inconsistent.mutate { $0 += 1 }
@@ -65,7 +60,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertTrue(dose.updateProgress(delivered: 1.2, at: t0.addingTimeInterval(60)).taken)
         XCTAssertTrue(dose.finish(.completed, deliveredUnits: 1.5, endedAt: t0.addingTimeInterval(80)))
 
-        // a notification read before the end, handled after it
         XCTAssertFalse(dose.updateProgress(delivered: 1.3, at: t0.addingTimeInterval(90)).taken)
 
         let snapshot = dose.snapshot
@@ -79,7 +73,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         dose.updateProgress(delivered: 0.7, at: t0.addingTimeInterval(40))
         XCTAssertTrue(dose.finish(.cancelled, endedAt: t0.addingTimeInterval(45), at: t0.addingTimeInterval(46)))
 
-        // read just before the cancel ended it, handled after: raises the amount, and nothing else
         XCTAssertFalse(dose.updateProgress(delivered: 0.75, at: t0.addingTimeInterval(47)).taken)
         XCTAssertFalse(dose.updateProgress(delivered: 0.6, at: t0.addingTimeInterval(48)).taken)
 
@@ -92,7 +85,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertEqual(snapshot.finishedAt, t0.addingTimeInterval(46))
         XCTAssertEqual(dose.fallbackDeliveredUnits, 0.75)
 
-        // the final is fixed with it, and nothing moves it after
         XCTAssertTrue(dose.finalize(deliveredUnits: nil))
         XCTAssertFalse(dose.updateProgress(delivered: 0.8, at: t0.addingTimeInterval(49)).taken)
         snapshot = dose.snapshot
@@ -124,7 +116,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         let dose = makeBolus()
         dose.updateProgress(delivered: 1.5, at: t0.addingTimeInterval(90))
 
-        // a stale or cached completion of the same bolus: the amount is cumulative, it can't have delivered less
         XCTAssertTrue(dose.finish(.completed, deliveredUnits: 0.3, endedAt: t0.addingTimeInterval(100)))
 
         let snapshot = dose.snapshot
@@ -133,7 +124,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertEqual(snapshot.observedEndDate, t0.addingTimeInterval(100))
         XCTAssertEqual(dose.fallbackDeliveredUnits, 1.5)
 
-        // its record still says what it says
         XCTAssertTrue(dose.finalize(deliveredUnits: 0.3))
         XCTAssertEqual(dose.finalDeliveredUnits ?? -1, 0.3, accuracy: 0.0001)
     }
@@ -143,12 +133,9 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         dose.updateProgress(delivered: 0.7, at: t0.addingTimeInterval(40))
         XCTAssertTrue(dose.finish(.cancelled, endedAt: t0.addingTimeInterval(45), at: t0.addingTimeInterval(46)))
 
-        // a lower amount from a later end doesn't lower it
         XCTAssertFalse(dose.finish(.interrupted, deliveredUnits: 0.5, endedAt: nil))
         XCTAssertEqual(dose.deliveredUnits, 0.7)
 
-        // the completion of the same bolus, read before the cancel ended it and handled after: its amount counts,
-        // the cancel's end stands
         XCTAssertFalse(dose.finish(.completed, deliveredUnits: 0.8, endedAt: t0.addingTimeInterval(120)))
 
         let snapshot = dose.snapshot
@@ -171,7 +158,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         }
 
         XCTAssertEqual(wins.value.count, 1)
-        // the winner's end, and the most any of them reported
         let winner = Int((wins.value.first ?? -1) / 0.01 + 0.5)
         XCTAssertEqual(dose.finishReason, winner.isMultiple(of: 2) ? UnfinalizedDose.FinishReason.completed : .cancelled)
         XCTAssertEqual(dose.deliveredUnits, 199 * 0.01)
@@ -190,10 +176,8 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         }
 
         XCTAssertEqual(wins.value.count, 1)
-        // as rounded for the report
         XCTAssertEqual(dose.finalDeliveredUnits ?? -1, wins.value.first ?? -2, accuracy: 0.0001)
         XCTAssertEqual(dose.finalEndDate, t0.addingTimeInterval(30))
-        // a finalized dose doesn't end again either, nor take a late amount
         XCTAssertFalse(dose.finish(.completed, deliveredUnits: 9, endedAt: nil))
         XCTAssertFalse(dose.updateProgress(delivered: 9).taken)
         XCTAssertEqual(dose.deliveredUnits, 0)
@@ -204,16 +188,13 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
     func testPatchStartAndRecordMatchOnlyWhileRunning() {
         let tempBasal = UnfinalizedDose(tempRate: 1.0, duration: .minutes(30), insulinType: nil, automatic: true)
         XCTAssertTrue(tempBasal.setPumpStartTime(t0))
-        // the first one known stays
         XCTAssertFalse(tempBasal.setPumpStartTime(t0.addingTimeInterval(5)))
         XCTAssertEqual(tempBasal.pumpStartTime, t0)
 
         let ended = UnfinalizedDose(tempRate: 1.0, duration: .minutes(30), insulinType: nil, automatic: true)
         ended.finish(.cancelled, endedAt: Date.now)
-        // a status after the end describes another segment
         XCTAssertFalse(ended.setPumpStartTime(t0))
         XCTAssertNil(ended.pumpStartTime)
-        // and a profile change after it doesn't split it: it has its one record
         XCTAssertFalse(ended.disableRecordMatch())
         XCTAssertFalse(ended.recordMatchDisabled)
     }
@@ -225,8 +206,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         let dose = makeBolus(value: 2.0)
         let reporter = MedtrumDoseProgressReporter(dose: dose, reportingQueue: DispatchQueue(label: "reporting"))
 
-        // One observer, reading in order while the dose progresses and finishes on other threads. It is running
-        // before the first update (`started`), reads at a bounded pace and keeps a bounded number of readings.
         let isDone = Locked(false)
         let observed = Locked([Double]())
         let started = DispatchSemaphore(value: 0)
@@ -251,7 +230,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
             if index == 200 {
                 dose.finish(.completed, deliveredUnits: completed, endedAt: t0.addingTimeInterval(120))
             } else {
-                // always below the completion amount, and late ones arrive after the end
                 dose.updateProgress(delivered: Double(index) * 0.0045, at: t0.addingTimeInterval(Double(index) / 10))
             }
             reporter.update()
@@ -294,7 +272,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertTrue(dose.updateProgress(delivered: 0.8, at: t0.addingTimeInterval(40)).taken)
         reporter.update()
 
-        // an older update, handled on another queue after the newer one
         XCTAssertFalse(dose.updateProgress(delivered: 0.7, at: t0.addingTimeInterval(41)).taken)
         XCTAssertEqual(dose.snapshot.lastProgressUnits, 0.8)
         XCTAssertEqual(dose.snapshot.lastProgressAt, t0.addingTimeInterval(40))
@@ -309,8 +286,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
 
     // MARK: - Persistence
 
-    /// A long temp basal finalized from our estimate: its rate × duration, in 0.05 U steps - 1.5 U/h for 24 h is 36 U,
-    /// not the 30 U the table of rates ends at - and to the nearest step
     func testTempBasalEstimateIsNotCappedAtTheHighestRate() {
         let day = UnfinalizedDose(tempRate: 1.5, duration: .minutes(24 * 60), insulinType: nil, automatic: false, startDate: t0)
         let end = t0.addingTimeInterval(.minutes(24 * 60))
@@ -319,16 +294,12 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertTrue(day.finalize(deliveredUnits: nil, at: end))
         XCTAssertEqual(day.finalEvent?.dose?.deliveredUnits ?? 0, 36, accuracy: 0.0001)
 
-        // 0.6 U/h for 897 s: 0.1495 U
         let short = UnfinalizedDose(tempRate: 0.6, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
         short.finish(.cancelled, endedAt: t0.addingTimeInterval(897), at: t0.addingTimeInterval(897))
         XCTAssertEqual(short.fallbackDeliveredUnits, 0.15, accuracy: 0.0001)
     }
 
-    /// Our estimate of a temp basal whose records were not read: the last status of its segment, and its rate since -
-    /// within [what that status showed, rate × duration], in 0.05 U steps - else, or once restarted, rate × duration
     func testTempBasalEstimateGoesFromTheLastStatusOfItsSegment() throws {
-        // 1.2 U/h, ended 21 min in: 0.42 U, 0.4 U as rate × duration
         func tempBasal(showing delivered: Double?, at minute: Double) -> UnfinalizedDose {
             let dose = UnfinalizedDose(tempRate: 1.2, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
             if let delivered {
@@ -343,25 +314,18 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
             return (estimate.units, estimate.source)
         }
 
-        // 0.1 + 1.2 U/h × 10 min
         XCTAssertEqual(estimate(tempBasal(showing: 0.1, at: 11)).0, 0.3, accuracy: 0.0001)
         XCTAssertEqual(estimate(tempBasal(showing: 0.1, at: 11)).1, .status)
-        // 0.35 + 0.12 is past 1.2 U/h × 21 min, 0.42
         XCTAssertEqual(estimate(tempBasal(showing: 0.35, at: 15)).0, 0.4, accuracy: 0.0001)
-        // Never below what the status showed
         XCTAssertEqual(estimate(tempBasal(showing: 0.45, at: 20)).0, 0.45, accuracy: 0.0001)
-        // 0.05 + 0.15 and 0.05 + 0.12: 0.05 U steps, to the nearest
         XCTAssertEqual(estimate(tempBasal(showing: 0.05, at: 13.5)).0, 0.2, accuracy: 0.0001)
         XCTAssertEqual(estimate(tempBasal(showing: 0.05, at: 15)).0, 0.15, accuracy: 0.0001)
-        // No status, or restarted since: rate × duration
         XCTAssertEqual(estimate(tempBasal(showing: nil, at: 0)).0, 0.4, accuracy: 0.0001)
         XCTAssertEqual(estimate(tempBasal(showing: nil, at: 0)).1, .rateTimesDuration)
         XCTAssertEqual(estimate(tempBasal(showing: 0.1, at: 11), restarted: true).0, 0.4, accuracy: 0.0001)
         XCTAssertEqual(estimate(tempBasal(showing: 0.1, at: 11), restarted: true).1, .rateTimesDuration)
-        // What finalizes it without a record
         XCTAssertEqual(tempBasal(showing: 0.1, at: 11).fallbackDeliveredUnits, 0.3, accuracy: 0.0001)
 
-        // Only the latest status, and only while it runs; kept through a property list, and absent before it was kept
         let dose = UnfinalizedDose(tempRate: 1.2, duration: .minutes(30), insulinType: nil, automatic: true, startDate: t0)
         XCTAssertTrue(dose.noteStatusDelivery(0.1, receivedAt: t0.addingTimeInterval(.minutes(10))))
         XCTAssertFalse(dose.noteStatusDelivery(0.05, receivedAt: t0.addingTimeInterval(.minutes(5))))
@@ -409,7 +373,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertEqual(raw["finishReason"] as? String, "cancelled")
         XCTAssertEqual(raw["recordMatchDisabled"] as? Bool, true)
 
-        // through a binary property list, as the host keeps it
         let data = try PropertyListSerialization.data(fromPropertyList: raw, format: .binary, options: 0)
         let decoded = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? UnfinalizedDose.RawValue)
         let restored = try XCTUnwrap(UnfinalizedDose(rawValue: decoded))
@@ -425,8 +388,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertNil(restoredBolus.observedEndDate)
     }
 
-    /// The parts of a running temp basal read as it ran: kept once each, only while it runs, saved with it - a part that
-    /// does not decode is left out - and let go of with its final
     func testRecordedPartsAreKeptWhileItRunsSavedAndLetGoOfWithTheFinal() throws {
         let tempBasal = try XCTUnwrap(UnfinalizedDose(rawValue: [
             "type": DoseType.tempBasal.rawValue,
@@ -449,7 +410,6 @@ final class UnfinalizedDoseConcurrencyTests: XCTestCase {
         XCTAssertTrue(tempBasal.keepRecordedPart(second))
         XCTAssertEqual(tempBasal.snapshot.recordedParts, [first, second])
 
-        // through a binary property list, as the host keeps it
         let data = try PropertyListSerialization.data(fromPropertyList: tempBasal.rawValue, format: .binary, options: 0)
         let decoded = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? UnfinalizedDose.RawValue)
         XCTAssertEqual(try XCTUnwrap(UnfinalizedDose(rawValue: decoded)).snapshot.recordedParts, [first, second])

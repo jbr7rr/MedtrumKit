@@ -36,7 +36,6 @@ extension Data {
         return result
     }
 
-    /// Little-endian IEEE 754 single precision, as the pump stores the values in its TDD records
     func toFloat() -> Float {
         guard count == 4 else {
             preconditionFailure("Cannot convert Data to Float, expected 4 bytes, got \(count)")

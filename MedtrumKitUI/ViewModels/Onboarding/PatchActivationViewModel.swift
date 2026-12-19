@@ -12,7 +12,6 @@ class PatchActivationViewModel: ObservableObject {
     func activate() {
         #if targetEnvironment(simulator)
             if let pumpManager = pumpManager {
-                // Add some mock data
                 pumpManager.state.patchId = Data([1, 2, 3, 4])
                 pumpManager.state.initialReservoir = nil
                 pumpManager.state.reservoir = 200

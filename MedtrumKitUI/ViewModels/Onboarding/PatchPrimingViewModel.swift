@@ -60,9 +60,6 @@ class PatchPrimingViewModel: ObservableObject {
 
     @Published var reservoirLevel: Double?
 
-    /// A state of the patch being set up was seen - filled, priming: a terminated state is its own from then on. Before,
-    /// unless connected, it is the one the previous patch stopped in, kept until the new patch's first status.
-    /// A new patch whose first status, before any connection, is terminated can't be told from that one.
     private var sawPatchBeingSetUp = false
 
     let reservoirVolumeFormatter: NumberFormatter = {
@@ -126,7 +123,6 @@ class PatchPrimingViewModel: ObservableObject {
         }
 
         is300u = pumpManager.state.pumpName.contains("300U")
-        // Opened on a patch being primed, say
         sawPatchBeingSetUp = pumpManager.state.pumpState.isAwaitingActivation
         pumpManager.addStatusObserver(self, queue: processQueue)
     }
@@ -199,8 +195,6 @@ class PatchPrimingViewModel: ObservableObject {
                     }
                     return
                 }
-
-                // Command send succesfully, now we have to wait till primeProgress has reached PatchState.primed or PatchState.active
             }
         #endif
     }
@@ -223,7 +217,6 @@ class PatchPrimingViewModel: ObservableObject {
         }
     }
 
-    /// The pump manager's state changed, on the main queue
     func statusDidUpdate() {
         guard let pumpManager = self.pumpManager else {
             return
@@ -238,11 +231,9 @@ class PatchPrimingViewModel: ObservableObject {
             pumpManager.removeStatusObserver(self)
             nextStep()
         } else if pumpState.isRunning {
-            // Patch already activated, ready to jump to settings
             pumpManager.removeStatusObserver(self)
             done()
         } else if pumpState.isTerminated, isConnected || sawPatchBeingSetUp {
-            // Connected, it is current: the connect's status is handled before the link counts as connected
             isPriming = false
             primingError = MedtrumPrimePatchError
                 .patchNotPrimeable(state: pumpState)

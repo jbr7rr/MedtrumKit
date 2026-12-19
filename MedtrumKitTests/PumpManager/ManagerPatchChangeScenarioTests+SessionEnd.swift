@@ -5,10 +5,6 @@ import XCTest
 extension ManagerPatchChangeScenarioTests {
     // MARK: A session forced to end while a command is out
 
-    /// The SetTempBasal answered by the old patch as the deactivation is forced: the command fails, nothing pending, no
-    /// temp basal kept or reported. Killed with the state saved as it was forced - the temp basal pending in it - the
-    /// app comes back with none of it: no uncertain delivery, not taken to run a temp basal - and the next patch's session
-    /// starts clear of it.
     func testSessionForcedToEndDuringASetTempBasalLeavesNothingOfItAfterARestart() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         let atForce = Locked<PumpManager.RawStateValue?>(nil)
@@ -51,8 +47,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(uncertainDeliveryErrors, 0)
     }
 
-    /// The same, the set unanswered: not kept unconfirmed - it went to the old patch - the command fails, and the next
-    /// patch's session has nothing of it
     func testSessionForcedToEndDuringAnUnansweredSetTempBasalKeepsNothing() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         link.script(CommandType.SET_TEMP_BASAL, .timeout) {
@@ -76,7 +70,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(reports(of: .tempBasal).count, 0)
     }
 
-    /// The suspend answered as the deactivation is forced: the command fails, the session's own suspend the only one
     func testSessionForcedToEndDuringASuspendFailsIt() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         link.script(CommandType.SUSPEND_PUMP, .fragments(["071c050000001800"])) {
@@ -93,10 +86,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(pumpManager.state.basalState, .suspended)
     }
 
-    /// The SetBolus answered by the old patch as the deactivation is forced: delivered - the patch still on the body -
-    /// and nothing of that patch heard any more, so final at once at the full amount. Told as one running as the session
-    /// is forced to end is: noted uncertain, the host warned and the user told it was counted in full. No bolus running:
-    /// the next patch takes the first bolus after its activation.
     func testSessionForcedToEndDuringASetBolusFinalizesItAtItsFullAmount() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         let answer = UInt64(11).toData(length: 2) + Self.oldPatchId.toData(length: 2) + Date.now.toMedtrumSeconds()
@@ -130,8 +119,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(uncertainDeliveryErrors, 1, "no more")
     }
 
-    /// The same, the SetBolus unanswered: it may not have run - counted in full all the same, final at once, and warned of
-    /// as uncertain, the user told it was counted in full; no bolus running
     func testSessionForcedToEndDuringAnUnansweredSetBolusCountsItInFullAndWarns() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         link.script(CommandType.SET_BOLUS, .timeout) {
@@ -151,10 +138,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(pumpManager.state.bolusState, .noBolus)
     }
 
-    /// The same, the app killed with the state saved as the deactivation was forced - the bolus pending in it. Taken over
-    /// as the next run starts, it is final in full at once: not left running with the old patch's record number, to be
-    /// finalized at 0 U against the new patch's counter once overdue, silently - nor holding up the new patch's boluses.
-    /// The host is warned, the user told, on the first status after the restart.
     func testSessionForcedToEndDuringAnUnansweredSetBolusThenAKillCountsItInFullAfterTheRestart() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         let atForce = Locked<PumpManager.RawStateValue?>(nil)
@@ -171,7 +154,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertNil(pumpManager.state.bolusDose, "not running")
         XCTAssertEqual(pumpManager.state.bolusState, .noBolus)
 
-        // The first status after the restart: the host warned, the user told, the final handed over
         link.notify(Self.notification(state: .primed, primeProgress: 240))
         settle()
         XCTAssertEqual(uncertainDeliveryErrors, 1)
@@ -182,7 +164,6 @@ extension ManagerPatchChangeScenarioTests {
         link.notify(Self.notification(state: .active, storage: (sequence: 1, patchId: Self.newPatchId)))
         settle()
 
-        // Past its deadline, the new patch's records read, then past the fallback: nothing more of it
         advanceClock(by: 10 * Self.minute)
         link.deliverFullStatus(
             notification: Self.notification(state: .active, reservoir: 199, storage: (sequence: 1, patchId: Self.newPatchId)),
@@ -210,10 +191,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(pumpManager.state.bolusDose?.recordSequence, 2)
     }
 
-    /// A state an earlier build saved: the bolus out as the session was forced to end taken over running, its command
-    /// unanswered, with the old patch's record number. Final in full as the state is taken up - warned of, told as the
-    /// next session starts, no status before it - so neither the new patch's counter is ever held against its number, nor
-    /// its boluses refused until it ends.
     func testBolusLeftRunningByAnEndedSessionIsFinalInFullAsTheNextSessionStarts() throws {
         let state = endedSessionState()
         state.pumpState = .primed
@@ -240,8 +217,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertFalse(pumpManager.state.awaitingRecord.contains { $0.type == .bolus && !$0.isFinalized })
     }
 
-    /// A bolus of 5 U running as the deactivation is forced, 0.1 U reported so far: the old patch, on the body, delivers
-    /// the rest - nothing of it heard from after. Final in full, noted as uncertain, the host warned and the user told.
     func testSessionForcedToEndDuringARunningBolusCountsItInFull() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         let answer = UInt64(11).toData(length: 2) + Self.oldPatchId.toData(length: 2) + Date.now.toMedtrumSeconds()
@@ -264,10 +239,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertNil(pumpManager.state.bolusDose)
     }
 
-    /// A state an earlier build saved in the window of a lost activation answer - the new patch activated, no session yet
-    /// - with the bolus out as the old session was forced to end still running, unanswered, its record number the old
-    /// patch's. Taken up, it is final in full at once: the new patch's records, numbered past it, never decide it never
-    /// ran. The host is warned, the user told, on the first status.
     func testBolusLeftRunningWithNoSessionByAnEarlierBuildIsFinalInFullAsTheStateIsTakenUp() throws {
         let state = lostActivationAnswerState()
         state.bolusDose = bolusOfTheEndedSession(units: 2, sentAgo: 2 * Self.minute)
@@ -276,7 +247,6 @@ extension ManagerPatchChangeScenarioTests {
         try assertBolusLeftByTheEndedSessionFinalInFullAsTakenUp(units: 2)
     }
 
-    /// The same, the bolus over and waiting on its record
     func testBolusLeftWaitingOnItsRecordWithNoSessionByAnEarlierBuildIsFinalInFullAsTheStateIsTakenUp() throws {
         let state = lostActivationAnswerState()
         let bolus = bolusOfTheEndedSession(units: 2, sentAgo: 4 * Self.minute)
@@ -287,8 +257,6 @@ extension ManagerPatchChangeScenarioTests {
         try assertBolusLeftByTheEndedSessionFinalInFullAsTakenUp(units: 2)
     }
 
-    /// Two boluses counted in full as the session's end is taken up - one running, one waiting on its record: each told
-    /// of on its own, not one notification for both
     func testBolusesCountedInFullAtTheSessionEndAreToldOfEachOnItsOwn() throws {
         let state = lostActivationAnswerState()
         let waiting = bolusOfTheEndedSession(units: 1, sentAgo: 10 * Self.minute)
@@ -308,9 +276,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(Set(reports(of: .bolus).filter { !$0.isMutable }.map(\.syncIdentifier)).count, 2)
     }
 
-    /// The bolus left by the ended session final in full as the state is taken up, no host yet - and the deactivation
-    /// forced again from the setup screens before any status: the batch it ends with carries the final, the host stores
-    /// it, the dose gone. The user is told of it as it goes out - once
     func testBolusFinalInFullAsTakenUpIsToldOfWhenAForcedDeactivationCarriesItsFinalBeforeAnyStatus() throws {
         let state = lostActivationAnswerState()
         state.bolusDose = bolusOfTheEndedSession(units: 2, sentAgo: 2 * Self.minute)
@@ -327,15 +292,12 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(countedAtSessionEndAlerts, 1, "told")
         XCTAssertEqual(uncertainDeliveryErrors, 1, "warned")
 
-        // Once: not again on the first status
         link.notify(Self.notification(state: .primed, primeProgress: 240))
         settle()
         XCTAssertEqual(countedAtSessionEndAlerts, 1)
         XCTAssertEqual(uncertainDeliveryErrors, 1)
     }
 
-    /// The bolus out as the deactivation was forced, taken over in full after a kill - and the app killed again before
-    /// the host was told, the state saved with it final: the next run tells of it all the same, on its first status
     func testBolusTakenOverInFullThenAKillBeforeItIsToldOfIsToldOfAfterTheNextRestart() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         let atForce = Locked<PumpManager.RawStateValue?>(nil)
@@ -348,7 +310,6 @@ extension ManagerPatchChangeScenarioTests {
 
         try restart(from: atForce.value)
         XCTAssertEqual(pumpManager.state.awaitingRecord.first?.snapshot.finalDeliveredUnits ?? 0, 1.5, accuracy: 0.001)
-        // Saved as it was taken over, then killed before any status
         let takenOver = pumpManager.state.rawValue
         XCTAssertNil(takenOver["pendingBolus"])
 
@@ -363,17 +324,12 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertFalse(finals.isEmpty)
         XCTAssertTrue(finals.allSatisfy { !$0.isMutable && abs(($0.deliveredUnits ?? 0) - 1.5) < 0.001 }, "in full")
 
-        // Once
         link.notify(Self.notification(state: .primed, primeProgress: 240))
         settle()
         XCTAssertEqual(countedAtSessionEndAlerts, 1)
         XCTAssertEqual(uncertainDeliveryErrors, 1)
     }
 
-    /// A bolus an earlier build left waiting on its record with no session, answered as the old patch's record 3, and
-    /// the new patch's id named by a status already - its records taken up from there: final in full as the session
-    /// starts, it is no final of the new patch's waiting on its record. The new patch's own record 3, a bolus of no dose
-    /// of ours, is not taken for its record - no miscount told of; it is a bolus the host is missing.
     func testBolusFinalInFullAtTheSessionEndTakesNoRecordOfTheNextPatchAtItsOldNumber() throws {
         let state = lostActivationAnswerState()
         state.pumpState = .active
@@ -412,8 +368,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(countedAtSessionEndAlerts, 1)
     }
 
-    /// A bolus running as the patch is deactivated, its StopPatch answered: delivery stopped there - final at once at the
-    /// last amount the patch reported, not in full
     func testBolusRunningAsThePatchIsDeactivatedKeepsItsLastReportedAmount() throws {
         let started = try runBolusOfOldPatch(units: 5, reported: 0.1)
 
@@ -426,7 +380,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertNil(pumpManager.state.bolusDose)
     }
 
-    /// The same as the base resets under it: delivery stopped with the base
     func testBolusRunningAsTheBaseResetsKeepsItsLastReportedAmount() throws {
         let started = try runBolusOfOldPatch(units: 5, reported: 0.1)
 
@@ -443,8 +396,6 @@ extension ManagerPatchChangeScenarioTests {
 
     // MARK: The basal schedule with no session
 
-    /// The basal profile changed between patches: kept, not written - no patch to write it to - and the host told it is
-    /// set, which saves it only then. The next patch's activation writes it.
     func testBasalScheduleSetWithNoSessionIsKeptForTheNextActivation() throws {
         makeManager(endedSessionState())
         let items = [RepeatingScheduleValue(startTime: 0, value: 1.1), RepeatingScheduleValue(startTime: 12 * Self.hour, value: 0.6)]
@@ -468,9 +419,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(activation.basalProfile, BasalSchedule(entries: items).toData())
     }
 
-    /// The window of a lost activation answer: the new patch running, its session not started - to start on its next
-    /// status, with the profile it was activated with. A profile changed now would be kept and never written to it: refused,
-    /// nothing written, the schedule as it was. With no patch on the base it is kept, as before.
     func testBasalScheduleSetWhileAPatchRunsWithNoSessionIsRefused() throws {
         let state = endedSessionState()
         state.pumpState = .active
@@ -500,9 +448,6 @@ extension ManagerPatchChangeScenarioTests {
 
     // MARK: The session marker
 
-    /// The activation's answer lost, no status since - the patch still shown primed: it may run on the profile it was
-    /// activated with, its session starting on the next status. A profile changed now would never be written to it:
-    /// refused, nothing written or kept.
     func testBasalScheduleSetWithTheActivationAnswerLostBeforeAnyStatusIsRefused() throws {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -527,7 +472,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(MedtrumPumpState(rawValue: try XCTUnwrap(delegate.savedState)).basalSchedule.toData(), before)
     }
 
-    /// Not kept by earlier versions: a patch being set up has no session, an activated one has
     func testSessionMarkerOfAStateFromBeforeIsTakenFromThePatchState() {
         let cases: [(PatchState, Bool)] = [(.none, true), (.primed, true), (.active, false), (.suspended, false), (.expired, false)]
         for (pumpState, ended) in cases {
@@ -546,8 +490,6 @@ extension ManagerPatchChangeScenarioTests {
 
     // MARK: Statuses while no session runs
 
-    /// An id kept from before - the previous patch's, written back by a late status of it - rejects nothing of the new
-    /// patch's while no session runs: its reservoir and id are taken
     func testNewPatchsPayloadsAreTakenWithAStaleIdWhileNoSessionRuns() {
         let state = endedSessionState()
         state.patchId = Self.oldPatchId.toData(length: 4)
@@ -566,8 +508,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(pumpManager.state.currentSequenceNumber, 1)
     }
 
-    /// The old patch, stopped, still reports its id until it disconnects: neither the id nor its record number is taken.
-    /// Nor is the new patch's setup that follows taken for a reset of the base under an activated patch.
     func testOldPatchsStatusesAfterTheDeactivationAreNotTaken() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         XCTAssertEqual(deactivate(), true)
@@ -592,8 +532,6 @@ extension ManagerPatchChangeScenarioTests {
 
     // MARK: The loop while no session runs
 
-    /// 2026-10-30: the old patch reported itself stopped as it was deactivated. The loop syncs nothing with it - every
-    /// loop until the new patch's setup scanned 15 s for a base that was not there.
     func testLoopSyncsNothingWithTheOldPatchStoppedAfterItsSessionEnded() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         XCTAssertEqual(deactivate(), true)
@@ -601,7 +539,6 @@ extension ManagerPatchChangeScenarioTests {
         settle()
         XCTAssertEqual(pumpManager.state.pumpState, .stopped)
 
-        // Past the freshness interval
         let lastSync = Date.now.addingTimeInterval(-10 * Self.minute)
         pumpManager.state.lastSync = lastSync
         let connects = link.connects
@@ -615,7 +552,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertEqual(pumpManager.state.lastSync, lastSync, "not synced")
     }
 
-    /// Nor with a patch that ended otherwise - expired, faulted - its session ended since
     func testLoopSyncsNothingWithAnyTerminatedPatchAfterItsSessionEnded() {
         for pumpState in [PatchState.expired, .patchFault] {
             let state = endedSessionState()
@@ -632,7 +568,6 @@ extension ManagerPatchChangeScenarioTests {
         }
     }
 
-    /// A patch in its session syncs as before. In the simulator the sync never touches the link: `lastSync` tells it ran.
     func testLoopSyncsAPatchInItsSession() {
         let state = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50)
         let lastSync = Date.now.addingTimeInterval(-10 * Self.minute)
@@ -645,8 +580,6 @@ extension ManagerPatchChangeScenarioTests {
         XCTAssertGreaterThan(pumpManager.state.lastSync, lastSync)
     }
 
-    /// So does a running patch with no session - its activation's answer lost: its statuses are all that follow it
-    /// until the retry starts the session
     func testLoopSyncsARunningPatchWithNoSession() {
         let state = endedSessionState()
         state.pumpState = .active

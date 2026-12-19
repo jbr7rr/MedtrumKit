@@ -2,9 +2,6 @@ import LoopKit
 @testable import MedtrumKit
 import XCTest
 
-/// A patch change driven through the manager: the old patch's session ending, the new one's starting - its activation
-/// answered, lost and retried - and the statuses either patch sends meanwhile. No log has these bytes: built with
-/// `PatchBytes` and `notification`.
 final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
     static let oldPatchId: UInt64 = 270
     static let newPatchId: UInt64 = 271
@@ -12,9 +9,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
 
     // MARK: The new patch takes commands
 
-    /// #210: the patch ran empty and halted, then was deactivated. The new patch delivers from its activation on: a temp
-    /// basal and a bolus right after it are sent, not refused as suspended until its first status showing a basal - the
-    /// first one shows only its state.
     func testTempBasalAndBolusRightAfterActivationFollowingAHaltedPatchAreSent() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 0.5))
         link.notify(Self.notification(state: .reservoirEmpty, suspendedAt: Date.now.addingTimeInterval(-2 * Self.minute)))
@@ -52,8 +46,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
 
     // MARK: One suspend per patch change
 
-    /// The halt reported the suspend: deactivating reports no second one, which a host keeping only the last would take
-    /// as delivering between the two
     func testDeactivatingAHaltedPatchReportsNoSecondSuspend() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 0.5))
         let haltedAt = Self.patchSecond(Date.now.addingTimeInterval(-2 * Self.minute))
@@ -70,7 +62,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.previousPatch?.patchId, Self.oldPatchId.toData(length: 4))
     }
 
-    /// A running patch's deactivation is when it stopped
     func testDeactivatingARunningPatchReportsItsSuspend() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
 
@@ -84,8 +75,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertTrue(pumpManager.state.patchSessionEnded)
     }
 
-    /// Suspended by a command, the status current while connected: deactivating reports no second suspend. Forced, out
-    /// of reach, the suspend may have ended on its own since: then it does - the first one resumed before it.
     func testDeactivatingASuspendedPatchReportsASuspendOnlyWhenForced() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         link.notify(PatchBytes.suspendNotification(suspendedAt: Self.patchSecond(Date.now.addingTimeInterval(-10 * Self.minute))))
@@ -97,7 +86,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reports(of: .suspend).count, 1)
         XCTAssertEqual(reports(of: .resume).count, 0)
 
-        // The next run's host has it
         hostSuspendedSince = try XCTUnwrap(reports(of: .suspend).first?.startDate)
         try restart(from: suspended)
         pumpManager.forceDeactivatePatch()
@@ -107,10 +95,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertGreaterThan(pumpManager.state.basalDose.startDate, Date.now.addingTimeInterval(-Self.minute))
     }
 
-    /// Suspended 10 min ago, the patch last heard from 4 min ago still suspended, then forced out of reach: it may have
-    /// resumed since. Its suspend is resumed where it was last known suspended, and the session's own suspend follows in
-    /// a later second - a second suspend over the open one would have oref0 pair both with the next patch's resume, and
-    /// zero the time from the second one to it twice. The new patch's activation resumes the second one.
     func testForcingASuspendedPatchResumesItsSuspendBeforeReportingAnother() throws {
         let suspendedAt = Self.patchSecond(Date.now.addingTimeInterval(-10 * Self.minute))
         let lastHeardAt = Date.now.addingTimeInterval(-4 * Self.minute)
@@ -132,9 +116,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         assertEachSuspendResumedOnItsOwn(storedBefore: suspendedAt)
     }
 
-    /// The same with a command answered since that status - a basal profile set, which moves `lastSync` and shows
-    /// nothing of the patch's state: the suspend is resumed where that status showed it suspended, not at the answer.
-    /// The patch may have resumed on its own in between: what it delivered from then on would be zeroed in iAPS.
     func testForcingASuspendedPatchResumesItsSuspendAtItsLastSuspendedStatusNotACommandsAnswer() throws {
         let suspendedAt = Self.patchSecond(Date.now.addingTimeInterval(-10 * Self.minute))
         makeManager(suspendedPatchState(since: suspendedAt, lastHeardAt: suspendedAt, showing: .suspended))
@@ -170,8 +151,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         assertEachSuspendResumedOnItsOwn(storedBefore: suspendedAt)
     }
 
-    /// The same for a base reset, the last status of the patch from before its suspend - a suspend command's, its status
-    /// not in: resumed in the second after it, the reset's suspend where delivery stopped
     func testBaseResetUnderASuspendedPatchResumesItsSuspendBeforeReportingAnother() throws {
         let suspendedAt = Self.patchSecond(Date.now.addingTimeInterval(-10 * Self.minute)).addingTimeInterval(0.4)
         makeManager(suspendedPatchState(since: suspendedAt, lastHeardAt: suspendedAt, showing: .active))
@@ -189,7 +168,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         assertEachSuspendResumedOnItsOwn(storedBefore: suspendedAt)
     }
 
-    /// Ended already, a forced deactivation keeps the previous patch the deactivation recorded
     func testForcingADeactivatedPatchKeepsThePreviousPatch() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         XCTAssertEqual(deactivate(), true)
@@ -203,8 +181,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reports(of: .suspend).count, 1)
     }
 
-    /// The old patch's expiry reminder is retracted as its session ends, before the next patch issues its own: a host
-    /// keeps a pending delayed alert issued again under the same identifier
     func testDeactivationRetractsTheExpiryReminderBeforeTheNextPatchIssuesItsOwn() {
         let id = Self.expiryReminderIdentifier
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
@@ -215,7 +191,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(expiryReminderActions, [.retracted(id), .retracted(id), .issued(id)], "retracted again as it is issued")
     }
 
-    /// The same for a forced deactivation
     func testForcedDeactivationRetractsTheExpiryReminder() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         pumpManager.forceDeactivatePatch()
@@ -223,7 +198,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
     }
 
-    /// The same for a base reset
     func testBaseResetRetractsTheExpiryReminder() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         pumpManager.handleBaseReset(deliveryStoppedAt: Date.now)
@@ -231,8 +205,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(expiryReminderActions, [.retracted(Self.expiryReminderIdentifier)])
     }
 
-    /// A patch activated over a session never ended - the previous patch fell off, or was swapped outside the app: its
-    /// reminder, pending still, is retracted just before the new patch's is issued
     func testActivationOverASessionThatNeverEndedReplacesTheExpiryReminder() {
         let state = MedtrumPumpState(nil)
         state.isOnboarded = true
@@ -248,8 +220,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(expiryReminderActions, [.retracted(id), .issued(id), .retracted(id), .issued(id)])
     }
 
-    /// A session ended with its reminder still pending - ended with nothing retracted: the next patch's activation
-    /// retracts it just before issuing its own
     func testActivationAfterASessionEndedWithItsReminderPendingReplacesTheExpiryReminder() {
         makeManager(endedSessionState())
         let id = Self.expiryReminderIdentifier
@@ -269,8 +239,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
 
     // MARK: The new patch's session
 
-    /// The resume comes after the suspend it ends, in a later second - iAPS stores both to the second, and pairs a resume
-    /// with an earlier suspend only - and the patch replacement is dated when the session started, no later than it
     func testActivationResumesAfterTheSuspendTheDeactivationReported() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         XCTAssertEqual(deactivate(), true)
@@ -290,10 +258,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.patchId, Self.newPatchId.toData(length: 4))
     }
 
-    /// The deactivation's suspend, the app killed before the host stored it - the host "fails" its batch: kept with the
-    /// state, it goes out again with the next run's first batch, the activation's, ahead of its resume. Lost, the resume
-    /// would be one with none before it: iAPS takes the patch to have been suspended since before its history, and zeroes
-    /// every temp basal before the resume, and the scheduled basal from 8 h back.
     func testDeactivationSuspendTheHostDidNotStoreGoesOutAgainWithTheActivationsResume() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         delegate.batchReply = .fail(NSError(domain: "host", code: 1))
@@ -309,12 +273,9 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(doses.first?.syncIdentifier, suspend.syncIdentifier)
     }
 
-    /// The activation's resume, the app killed before the host stored it: it goes out again with the next run's first
-    /// batch - a full status's. Lost, the deactivation's suspend would stay open: every temp basal after it zeroed.
     func testActivationResumeTheHostDidNotStoreGoesOutAgainAfterARestart() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         XCTAssertEqual(deactivate(), true)
-        // Stored: the next run's host has it, not only this one's
         hostSuspendedSince = try XCTUnwrap(reports(of: .suspend).first?.startDate)
         delegate.batchReply = .fail(NSError(domain: "host", code: 1))
         XCTAssertEqual(activate(), true)
@@ -332,7 +293,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertTrue(pumpManager.state.heldBasalDoses.isEmpty, "stored")
     }
 
-    /// The first patch: nothing was reported before it - no suspend, so no resume
     func testFirstActivationReportsOnlyThePatchReplacement() {
         let state = MedtrumPumpState(nil)
         state.isOnboarded = true
@@ -348,8 +308,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.basalDose.type, .resume)
     }
 
-    /// The previous patch was never deactivated - it fell off, or was swapped outside the app - with a temp basal
-    /// running: it ends at the activation, and the schedule runs from there. No suspend, nor a resume with it.
     func testActivationAfterASessionThatNeverEndedEndsItsTempBasalThere() throws {
         let state = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50)
         let tempBasal = runningTempBasal(rate: 1.5, startedAgo: 10 * Self.minute, duration: 30 * Self.minute)
@@ -373,8 +331,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.basalState, .active)
     }
 
-    /// The same with a bolus running: it ends at the activation, at the amount last reported - warned of, and shown, as
-    /// uncertain
     func testActivationAfterASessionThatNeverEndedWarnsOfTheBolusInFlight() {
         let state = activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50)
         let bolus = UnfinalizedDose(
@@ -400,9 +356,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
 
     // MARK: An activation whose answer was lost
 
-    /// The patch activated and is delivering, its answer lost: the retry starts the session, resuming where the patch says
-    /// it activated - no status resumed meanwhile - the expiry from then too. A second retry starts none. The activation
-    /// sent by an earlier build, which kept no marker: its status starts no session on its own.
     func testRetriedActivationStartsTheSessionOfADeliveringPatch() throws {
         makeManager(endedSessionState())
         XCTAssertEqual(activateWithTheAnswerLostByAnEarlierBuild(), true)
@@ -433,13 +386,11 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(delegate.alerts.count, alerts)
         XCTAssertEqual(pumpManager.state.patchActivatedAt, activatedAt)
 
-        // The first status after the retry sets the new patch's id
         link.notify(Self.notification(state: .active, storage: (sequence: 1, patchId: Self.newPatchId)))
         settle()
         XCTAssertEqual(pumpManager.state.patchId, Self.newPatchId.toData(length: 4))
     }
 
-    /// The previous patch's start time, still kept: the expiry counts from the retry
     func testRetriedActivationWithThePreviousPatchsStartCountsFromTheRetry() throws {
         let state = endedSessionState()
         state.pumpState = .active
@@ -453,8 +404,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(delay, pumpManager.state.notificationAfterActivation, accuracy: 1)
     }
 
-    /// Suspended since its lost answer - here at its hourly maximum: the retry resumes nothing, and dosing is refused.
-    /// The first status showing it delivering resumes.
     func testRetriedActivationOfASuspendedPatchResumesOnItsFirstDeliveringStatus() throws {
         makeManager(endedSessionState())
         XCTAssertEqual(activateWithTheAnswerLostByAnEarlierBuild(), true)
@@ -483,7 +432,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         ))
         settle()
 
-        // Through the skew of the patch time the activation read, within a second
         let resumes = reports(of: .resume)
         XCTAssertEqual(resumes.count, 1)
         XCTAssertEqual(resumes.first?.startDate.timeIntervalSince(resumedAt) ?? -1, 0, accuracy: 1)
@@ -492,9 +440,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
 
     // MARK: An activation whose answer was lost, its session started on its own
 
-    /// The patch activated, its answer lost, and the activation sheet swiped away - no retry, nothing else reaching the
-    /// activation: the first status showing the patch running under its own id starts the session, as a retry would -
-    /// resumed where the patch says it activated, the expiry from then - and commands go to it
     func testLostActivationAnswerStartsTheSessionOnTheFirstRunningStatus() throws {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -517,7 +462,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.patchActivatedAt, activatedAt)
         assertEachSuspendResumedOnItsOwn(storedBefore: try XCTUnwrap(hostSuspendedSince))
 
-        // Its id from the next status, and dosing goes to it
         link.notify(Self.notification(state: .active, storage: (sequence: 1, patchId: Self.newPatchId)))
         settle()
         XCTAssertEqual(pumpManager.state.patchId, Self.newPatchId.toData(length: 4))
@@ -532,15 +476,12 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertNil(commandTempBasal(1.2, duration: 30 * Self.minute))
         XCTAssertEqual(pumpManager.state.basalState, .tempBasal)
 
-        // The sheet opened again: its retry starts nothing more
         let batches = delegate.batches.count
         XCTAssertEqual(activate(), true)
         XCTAssertEqual(delegate.batches.count, batches)
         XCTAssertEqual(patchReplacements.count, 1)
     }
 
-    /// The same, the app killed after the activation went out: the marker comes back with the state, and the connect's
-    /// status starts the session
     func testLostActivationAnswerStartsTheSessionOnTheFirstRunningStatusAfterARestart() throws {
         makeManager(endedSessionState())
         XCTAssertEqual(activateWithTheAnswerLost(), true)
@@ -570,8 +511,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         assertEachSuspendResumedOnItsOwn(storedBefore: try XCTUnwrap(hostSuspendedSince))
     }
 
-    /// The session started minutes after the patch activated, its answer lost: the patch replacement is dated where the
-    /// patch says it activated, not as the session started - a host would split the patch in two there - ahead of the resume
     func testLostActivationAnswerDatesThePatchReplacementAtTheActivation() throws {
         makeManager(endedSessionState())
         XCTAssertEqual(activateWithTheAnswerLost(), true)
@@ -589,8 +528,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertLessThanOrEqual(replacedAt, try XCTUnwrap(reports(of: .resume).first?.startDate))
     }
 
-    /// Its start after the deactivation on the patch clock, before it on ours - the patch clock ahead: the replacement is
-    /// dated at the previous session's end, never before it
     func testLostActivationAnswerDatesThePatchReplacementNoEarlierThanThePreviousSessionsEnd() throws {
         makeManager(endedSessionState())
         let deactivatedAt = try XCTUnwrap(pumpManager.state.previousPatch?.deactivatedAt)
@@ -609,9 +546,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertLessThanOrEqual(replacedAt, try XCTUnwrap(reports(of: .resume).first?.startDate))
     }
 
-    /// The previous session's suspend began before its deactivation (a base reset dates it at the delivery stop), the
-    /// patch clock ahead, so its start lands before the deactivation on our clock: the replacement, held to the
-    /// deactivation, is dated no later than the resume
     func testLostActivationAnswerDatesThePatchReplacementNoLaterThanTheResume() throws {
         let state = endedSessionState()
         let suspendedAt = Date.now.addingTimeInterval(-10 * Self.minute)
@@ -635,7 +569,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertLessThanOrEqual(replacedAt, resumeAt)
     }
 
-    /// Its answer come: the patch replacement is dated as the session started - the patch's start the same moment
     func testAnsweredActivationDatesThePatchReplacementAtTheSessionStart() throws {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         XCTAssertEqual(deactivate(), true)
@@ -651,8 +584,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertGreaterThanOrEqual(replacedAt, try XCTUnwrap(pumpManager.state.previousPatch?.deactivatedAt))
     }
 
-    /// No activation sent - none of this host's, or one an earlier build sent: a patch running under a new id starts no
-    /// session. Its statuses are taken - its state, its id - and commands refused until an activation starts one.
     func testRunningStatusWithNoActivationSentStartsNoSession() {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -674,8 +605,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.basalState, .suspended)
     }
 
-    /// A marker left from an activation of a patch never activated - its answer lost, the patch still primed - and the
-    /// old patch heard from running after: not the new patch, no session
     func testOldPatchRunningAfterALostActivationAnswerStartsNoSession() {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -687,7 +616,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
             basal: (type: .STANDARD, start: Self.patchSecond(Date.now), patchId: Self.oldPatchId),
             storage: (sequence: 12, patchId: Self.oldPatchId)
         ))
-        // Naming no id: can't be told apart
         link.notify(Data([PatchState.active.rawValue]).hexEncodedString())
         settle()
 
@@ -697,9 +625,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(patchReplacements.count, 0)
     }
 
-    /// The session started on its own keeps the id the status named, and the records it took up there: a temp basal and a
-    /// bolus sent before the next status go to that patch - the bolus's answer names its record, claimed - and the next
-    /// status takes nothing up again. The record finalizes the bolus by its number: nothing uncertain, nothing not counted.
     func testSessionStartedOnItsOwnKeepsThePatchIdForTheDosesBeforeTheNextStatus() throws {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -769,8 +694,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.basalState, .tempBasal)
     }
 
-    /// The patch's running status in while its ActivatePacket is out, the answer coming after: the answer starts the
-    /// session, the start the status queued finds it started - one session, one resume, one patch replacement
     func testRunningStatusDuringTheActivationWriteStartsOneSession() {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -795,8 +718,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.patchId, Self.newPatchId.toData(length: 4))
     }
 
-    /// The patch activated, its answer lost, its first status suspended - at its hourly maximum: the session starts on it
-    /// all the same, its suspend standing - no resume, dosing refused - until the first status showing it delivering
     func testSuspendedRunningStatusStartsTheSessionItsSuspendStandingUntilItDelivers() {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -832,8 +753,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.basalState, .active)
     }
 
-    /// The marker set, a running status naming no id - can't be told from the old patch's - starts nothing; the next one
-    /// naming the new patch's id does
     func testRunningStatusNamingNoIdStartsNoSessionTheNextNamingOneDoes() {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -855,8 +774,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reports(of: .resume).count, 1)
     }
 
-    /// The status that starts the session in while another operation holds the patch - a full status the heartbeat asked
-    /// for between commands: the start waits for it, and runs once it is over
     func testSessionStartQueuedBehindAnOperationHoldingThePatchRunsOnceItIsOver() {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -865,7 +782,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
 
         let held = pumpManager.betweenCommands { () -> Bool in
             link.notify(Self.notification(state: .active, storage: (sequence: 1, patchId: Self.newPatchId)))
-            // No settle: the start waits on this very lock
             return pumpManager.state.patchSessionEnded
         }
         XCTAssertEqual(held, true, "not started while the patch is held")
@@ -876,9 +792,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reports(of: .resume).count, 1)
     }
 
-    /// The previous patch's id not known - a retried activation's session forced out before a status named it - and an
-    /// activation sent since with that patch still on the base, its answer lost: its running status, naming its id, is
-    /// not taken - nothing of a next patch seen - and starts no session
     func testOldPatchOfAnUnknownIdRunningWithTheMarkerSetStartsNoSession() throws {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -909,8 +822,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.basalDose.type, .suspend)
     }
 
-    /// The activation turned down, or never sent: the patch did not activate on it - the marker goes. Its answer lost, it
-    /// stays, through a primed status - one may come as it is written - until a next patch is seen being set up.
     func testActivationMarkerGoesWithARefusedActivationOrANextPatchsSetup() {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -933,8 +844,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertNil(pumpManager.state.activationSentAt)
     }
 
-    /// The marker set, a status in state `.none` - what an unknown state byte reads as too: no next patch seen being set
-    /// up, the marker stays - and the next running status naming the new patch's id starts its session
     func testNoneStatusWithTheMarkerSetKeepsItAndTheSessionStillStartsOnItsOwn() {
         makeManager(endedSessionState())
         link.notify(Self.notification(state: .primed, primeProgress: 240))
@@ -955,8 +864,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(reports(of: .resume).count, 1)
     }
 
-    /// A marker left from an activation whose answer was lost, no status since showing a next patch set up: priming the
-    /// next patch clears it - a running status of it after starts no session on its own
     func testPrimingANextPatchClearsAStaleMarker() throws {
         let state = endedSessionState()
         state.pumpSN = Data([0x01, 0x02, 0x03, 0x04])
@@ -983,9 +890,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(patchReplacements.count, 0)
     }
 
-    /// The settings screen with a patch running and no session - the activation sheet dismissed after its answer was
-    /// lost - offers the activation, whose retry starts it: as the row with a patch shown, and as the one with none shown
-    /// (its id not named yet), which goes there rather than to setting up a base. The screens open there too.
     func testSettingsOfferTheActivationOfARunningPatchWithNoSession() {
         let state = endedSessionState()
         state.pumpState = .active
@@ -1003,13 +907,11 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(baseSetups, 0)
         XCTAssertEqual(MedtrumKitUICoordinator.initialScreens(for: pumpManager), [.patchActivationScreen])
 
-        // In its session: none of it
         makeManager(activePatchState(patchId: Self.newPatchId, scheduledRate: Self.scheduledRate, sequence: 1, reservoir: 199))
         let running = MedtrumKitSettingsViewModel(pumpManager, {}, { activations.append($0) }, {}, {}, {}, {}, {}, {}, {}, { baseSetups += 1 })
         XCTAssertFalse(running.showsActivatePatch)
         XCTAssertEqual(MedtrumKitUICoordinator.initialScreens(for: pumpManager), [.settingsScreen])
 
-        // No patch at all: set up from the base
         makeManager(endedSessionState())
         let none = MedtrumKitSettingsViewModel(pumpManager, {}, { activations.append($0) }, {}, {}, {}, {}, {}, {}, {}, { baseSetups += 1 })
         none.activatePatchPressed()
@@ -1019,9 +921,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
 
     // MARK: Commands with no session
 
-    /// Rule 1 alone: a patch shown running - its activation's answer lost, sent by an earlier build - its basal state not
-    /// suspended (as no path leaves it, so the dosing commands' own checks pass): every command is refused before
-    /// anything is written, told so
     func testEveryCommandIsRefusedForARunningPatchWithNoSession() {
         let state = endedSessionState()
         state.pumpState = .active
@@ -1054,8 +953,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(MedtrumConnectError.noActivePatch.errorDescription, "No patch is active. Activate a patch first.")
     }
 
-    /// Rule 1 again, holding the command lock: a command that passed it before a deactivation took the lock - queued
-    /// behind it - is refused once the deactivation ended the session, nothing written
     func testACommandQueuedBehindADeactivationIsRefused() {
         makeManager(activePatchState(patchId: Self.oldPatchId, scheduledRate: Self.scheduledRate, sequence: 10, reservoir: 50))
         let refused = expectation(description: "resumeDelivery")
@@ -1064,7 +961,6 @@ final class ManagerPatchChangeScenarioTests: MedtrumManagerTestCase {
             CommandType.STOP_PATCH,
             .fragments(PatchBytes.answer(command: CommandType.STOP_PATCH, body: UInt64(10).toData(length: 2) + Self.oldPatchId.toData(length: 2)))
         ) {
-            // The session still runs: past the check before the lock, waiting for it
             XCTAssertFalse(self.pumpManager.state.patchSessionEnded)
             self.pumpManager.resumeDelivery { error in
                 outcome.value = error

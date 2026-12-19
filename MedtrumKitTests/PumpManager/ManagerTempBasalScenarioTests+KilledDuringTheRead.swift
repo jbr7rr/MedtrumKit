@@ -5,16 +5,10 @@ import XCTest
 // MARK: - Killed while a temp basal's records are read as it ends
 
 extension ManagerTempBasalScenarioTests {
-    /// Device 2026-10-20 13:38:30 (`logs1020c`, M:21452-21586): a suspend while 0.85 U/h runs, the patch's status of it
-    /// naming the temp basal's record, the command reading it - and iAPS killed during the read. The state the host had
-    /// then is what the app comes back with: the temp basal ended, waiting on its record 131, the suspend held behind it.
-    /// Nothing goes out before the patch is back; its first status - the connect's - has 131 read: final from it, the
-    /// suspend after it in the same batch, then the resume.
     func testTempBasalASuspendEndedIsReadAfterARestartDuringItsRead() throws {
         let tempBasal = try suspendCommandKilledDuringTheRead().tempBasal
         XCTAssertNotNil(pumpManager.pendingTempBasalEnd, "waiting on its read again")
 
-        // The loop's first run, the patch not back yet: nothing reported - not the suspend, nor the temp basal's final
         pumpManager.resendUnacknowledgedFinalsIfDue()
         settle()
         XCTAssertTrue(delegate.batches.isEmpty)
@@ -45,8 +39,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertEqual(reports(of: .suspend).count, 1)
     }
 
-    /// The same restart, the read on the first status failing: our estimate stands in, as it did on any restart before,
-    /// the suspend after it
     func testTempBasalASuspendEndedFallsBackToOurEstimateWhenItsReadAfterTheRestartFails() throws {
         let tempBasal = try suspendCommandKilledDuringTheRead().tempBasal
 
@@ -62,9 +54,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertNil(pumpManager.pendingTempBasalEnd)
     }
 
-    /// The same restart, the patch out of reach: within `tempBasalEndFromLastRunLinkWait` the loop's runs report
-    /// nothing; past it the temp basal goes final from our estimate, the suspend with it - with no link. A status after
-    /// that reads nothing.
     func testTempBasalASuspendEndedGoesFinalFromOurEstimateWithNoLinkAfterTheRestart() throws {
         let tempBasal = try suspendCommandKilledDuringTheRead().tempBasal
         let written = link.writtenCommands.count
@@ -91,8 +80,6 @@ extension ManagerTempBasalScenarioTests {
         assertOneFinal(of: doses.first)
     }
 
-    /// A state saved by the build before - the temp basal waiting on its record with no last record kept - decodes, and
-    /// goes out as it did: final from our estimate with the first batch, the suspend after it, nothing read
     func testTempBasalSavedWaitingOnItsRecordByTheBuildBeforeGoesFinalFromOurEstimate() throws {
         var raw = try suspendCommandKilledDuringTheRead(restarting: false).saved
         let awaiting = try XCTUnwrap(raw["awaitingRecord"] as? [UnfinalizedDose.RawValue])
@@ -119,8 +106,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertEqual(doses.first?.deliveredUnits ?? 0, 0.4, accuracy: 0.001, "by our estimate")
     }
 
-    /// A cancel to the schedule, killed during the read of the record its answer named: after the restart the first
-    /// status reads it - final from it, the scheduled basal after it
     func testTempBasalACancelEndedIsReadAfterARestartDuringItsRead() throws {
         let tempBasal = runTempBasalOfOurs()
         scriptCancel()
@@ -149,10 +134,6 @@ extension ManagerTempBasalScenarioTests {
 
     // MARK: Records left to the sync
 
-    /// Device 2026-10-20 13:35:23-13:41:25 (M:21381, 21441, 21555): the records after a temp basal's own, its read left to
-    /// the sync, waited 7 min for a full sync - the commands' answers kept the status fresh, and no dose waited on them.
-    /// Here an occlusion's status names 133, 131 settles the temp basal, 132-133 are left: the next heartbeat reads them,
-    /// the status fresh.
     func testRecordsATempBasalsReadLeftToTheSyncAreReadByTheNextHeartbeat() {
         runTempBasalOfOurs()
         link.script(CommandType.GET_RECORD, recordOfOurTempBasal(delivered: 0.35, endReason: .STOP_OCCLUSION))
@@ -170,8 +151,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertNil(pumpManager.heartbeatSync(), "read up")
     }
 
-    /// Records a command told of moments ago are not the heartbeat's: the loop's bolus right behind the command has the
-    /// link first. Past `openTempBasalEndReadDelay` they are.
     func testRecordsACommandToldOfAreLeftToTheBolusBehindItForAMoment() {
         startOnTheSchedule()
         pumpManager.openTempBasalEndReadDelay = 60
@@ -185,8 +164,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertEqual(pumpManager.heartbeatSync(), .records)
     }
 
-    /// The last record and patch end of a temp basal whose records are read as it ends survive the state's round trip -
-    /// and a dose saved without them decodes with none
     func testTempBasalEndReadSurvivesTheRoundTrip() throws {
         let dose = runningTempBasal(rate: 1.2, startedAgo: 20 * Self.minute, duration: 30 * Self.minute, pumpStartTime: Self.ourStart)
         dose.finish(.cancelled, endedAt: Date.now)
@@ -205,9 +182,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertTrue(old.isFinished)
     }
 
-    /// The same restart, the patch out of reach and the loop not running either: at the bound, on the timer the restart
-    /// set, the temp basal goes final from our estimate, the suspend with it - not with the loop's next run, minutes
-    /// later. The timer's delay shortened here.
     func testTempBasalASuspendEndedGoesFinalFromOurEstimateAtTheBoundWithNoLoopRun() throws {
         let delay = MedtrumPumpManager.tempBasalEndFromLastRunCheckDelay
         MedtrumPumpManager.tempBasalEndFromLastRunCheckDelay = 0.5
@@ -229,10 +203,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertTrue(pumpManager.state.heldBasalDoses.isEmpty)
     }
 
-    /// Restarts one after the other, the patch out of reach - a crash loop: the first, right after the suspend, waits
-    /// on the read; the next, `tempBasalEndFromLastRunLinkWait` since the temp basal ended, does not wait it out again -
-    /// final from our estimate with its first batch, the suspend after it, nothing read. A manager's init goes by the
-    /// wall clock, not the one the scenario moves: the end is dated back in the state instead.
     func testTempBasalASuspendEndedIsNotRestoredAgainOnceItEndedTheBoundAgo() throws {
         let killed = try suspendCommandKilledDuringTheRead()
         XCTAssertNotNil(pumpManager.pendingTempBasalEnd, "waiting on its read")
@@ -261,11 +231,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertEqual(doses.first?.deliveredUnits ?? 0, 0.4, accuracy: 0.001, "by our estimate")
     }
 
-    /// The same restart, a resume kept from before the temp basal - the host yet to store it - dated at the temp basal's
-    /// start: the clamps after a resume keep that from arising in a run (`earliestAfter`), a wall clock set back between
-    /// the two would not. Restored, it is not taken for one held behind the temp basal's end: its record running a minute
-    /// past where we took it to end, the final ends where the suspend after it starts - not at its own start, where the
-    /// resume would have it end as the first of what followed it.
     func testTempBasalRestoredWaitingOnItsReadHoldsBehindItOnlyWhatFollowedIt() throws {
         checksLoopOrdering = false
         let killed = try suspendCommandKilledDuringTheRead(restarting: false)
@@ -275,7 +240,6 @@ extension ManagerTempBasalScenarioTests {
         kept["heldAt"] = start
         var raw = killed.saved
         raw["heldBasalDoses"] = [kept] + (raw["heldBasalDoses"] as? [UnfinalizedDose.RawValue] ?? [])
-        // The patch shows it end a minute past where we took it to
         let recordEnd = Self.ourEnd.addingTimeInterval(Self.minute)
         let awaiting = try XCTUnwrap(raw["awaitingRecord"] as? [UnfinalizedDose.RawValue])
         raw["awaitingRecord"] = awaiting.map { dose in
@@ -311,9 +275,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertEqual(final.endDate, suspend.startDate, "where the suspend starts, not at its own start")
     }
 
-    /// A cancel to the schedule killed during its read, as above: after the restart the connect's status leaves the read
-    /// to the queue, and the loop's bolus gets the patch first. The bolus reads it before it goes out - final from its
-    /// record, the scheduled basal after it - rather than its batch taking it out from our estimate.
     func testTempBasalRestoredWaitingOnItsReadIsReadByABolusThatComesFirst() throws {
         let tempBasal = runTempBasalOfOurs()
         scriptCancel()
@@ -327,7 +288,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertNotNil(pumpManager.pendingTempBasalEnd)
         let written = link.writtenCommands.count
 
-        // The queue's read held up behind the bolus
         let queueFree = DispatchSemaphore(value: 0)
         pumpManager.tempBasalEndQueue.async { queueFree.wait() }
         link.deliverFullStatus(notification: scheduledBasalRunning(), duringReconnect: true)
@@ -351,9 +311,6 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertEqual(reports(of: .bolus).count, 1)
     }
 
-    /// 1.2 U/h of ours, suspended on a command - the patch's status of it, naming 131, in after the answer - the command
-    /// reading 131, and the app killed then: restarted from the state the host had during the read, unless not
-    /// `restarting`. Returns the temp basal, and that state.
     @discardableResult private func suspendCommandKilledDuringTheRead(
         restarting: Bool = true
     ) throws -> (tempBasal: UnfinalizedDose, saved: PumpManager.RawStateValue) {

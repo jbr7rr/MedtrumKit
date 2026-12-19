@@ -1,8 +1,5 @@
-/// The answer carries the record the patch allocated for this bolus and when it started it, on its own clock. Nil
-/// when the answer is too short for them: a bolus is never turned down over what it tells us of its record.
 struct SetBolusResponse {
     let recordSequence: Int?
-    /// The low two bytes of the patch id, as in a record
     let patchId: UInt64?
     let startTime: Date?
 }
@@ -12,10 +9,6 @@ class SetBolusPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
     let commandType: UInt8 = CommandType.SET_BOLUS
     let mimimumDataSize: Int = 0
 
-    // Bolus types:
-    // 1 = normal
-    // 2 = Extended
-    // 3 = Combi
     let bolusType: UInt8 = 1
     let bolusAmount: Double
 

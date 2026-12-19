@@ -9,19 +9,10 @@ enum MedtrumAlert {
     case patchFaultNotification
     case reservoirEmptyNotification
     case baseResetNotification
-    /// A bolus whose command went unanswered, finalized in full without its record
     case bolusCountedAsDelivered(units: Double)
-    /// A bolus of ours running, or its command out, as the patch session was forced to end - or out as it ended, the app
-    /// killed meanwhile: finalized in full, nothing of that patch heard from after - its command sent at `sentAt`
     case bolusCountedAsDeliveredAtSessionEnd(units: Double, sentAt: Date)
-    /// A bolus the patch's records show delivered that matches no dose of ours, not counted - started at `at`
     case bolusNotCounted(units: Double, at: Date)
-    /// A bolus of ours final from our estimate, `counted`, whose record came after all, `delivered` - started at `at`
     case bolusMiscounted(counted: Double, delivered: Double, at: Date)
-    /// The running bolus of ours stood still at `delivered` of `units` for `stalledFor` while the patch kept answering -
-    /// a possible occlusion it has not raised. A warning, critical: the patch raises nothing for it. Goes out with a pump
-    /// event, the record that a stall was seen - for caregivers too - kept if the bolus recovers. Nothing it counts
-    /// changed - see `MedtrumPumpManager.checkBolusStall`.
     case bolusStalled(delivered: Double, units: Double, stalledFor: TimeInterval)
 
     var title: String? {
@@ -74,8 +65,6 @@ enum MedtrumAlert {
         )
     }
 
-    /// A stall is what the patch raises nothing for: not to be muted - Trio mutes every alert below critical while
-    /// snoozed
     private var interruptionLevel: Alert.InterruptionLevel {
         switch self {
         case .bolusStalled:
@@ -87,10 +76,6 @@ enum MedtrumAlert {
 
     private static let managerIdentifier = "Medtrum"
 
-    /// The stall warning's, fixed: a host gives an alert its tone by its identifier (Trio's alert catalog), and one
-    /// bolus runs at a time. Retracted once the bolus went on at its pace, ended short, or the patch raised its own. One
-    /// that completed in full stalled stays warned of until a later bolus stalls: retracted just before that one's is
-    /// issued - Trio drops the same identifier issued again within 5 min unless it was retracted first.
     static let bolusStalledIdentifier = Alert.Identifier(
         managerIdentifier: MedtrumAlert.managerIdentifier,
         alertIdentifier: "com.nightscout.medtrumkit.bolus-stalled"
@@ -143,19 +128,16 @@ enum MedtrumAlert {
                 alertIdentifier: "com.nightscout.medtrumkit.bolus-counted-as-delivered"
             )
         case let .bolusCountedAsDeliveredAtSessionEnd(_, sentAt):
-            // One for each: several - one running, one out - are not one notification
             return Alert.Identifier(
                 managerIdentifier: MedtrumAlert.managerIdentifier,
                 alertIdentifier: "com.nightscout.medtrumkit.bolus-counted-at-session-end.\(Int(sentAt.timeIntervalSince1970))"
             )
         case let .bolusNotCounted(_, at):
-            // One for each: they are told of once
             return Alert.Identifier(
                 managerIdentifier: MedtrumAlert.managerIdentifier,
                 alertIdentifier: "com.nightscout.medtrumkit.bolus-not-counted.\(Int(at.timeIntervalSince1970))"
             )
         case let .bolusMiscounted(_, _, at):
-            // One for each: they are told of once
             return Alert.Identifier(
                 managerIdentifier: MedtrumAlert.managerIdentifier,
                 alertIdentifier: "com.nightscout.medtrumkit.bolus-miscounted.\(Int(at.timeIntervalSince1970))"

@@ -5,7 +5,6 @@ final class BaseResetDetectionTests: XCTestCase {
     private func makeState(pumpState: PatchState, patchId: UInt64 = 256) -> MedtrumPumpState {
         let state = MedtrumPumpState(nil)
         state.pumpState = pumpState
-        // An activated patch's session runs
         state.patchSessionEnded = pumpState.isSetup
         state.patchId = patchId.toData(length: 4)
         return state
@@ -50,7 +49,6 @@ final class BaseResetDetectionTests: XCTestCase {
         }
     }
 
-    // After a deactivation the old patch, stopped, is reported until the new one is set up
     func testSetupOfANewPatchAfterTheOldOneStoppedIsNotAReset() {
         let ended = makeState(pumpState: .stopped, patchId: 0)
         ended.patchSessionEnded = true
@@ -60,7 +58,6 @@ final class BaseResetDetectionTests: XCTestCase {
         }
     }
 
-    // The first thing the rebooted base said on 2026-09-19: state none, next patch id, age of 1s
     func testNoneWithNewPatchIdIsAReset() {
         let check = StateSyncer.baseResetCheck(
             syncResponse: makeResponse(state: .none, patchId: 257, patchAge: 1),
@@ -81,7 +78,6 @@ final class BaseResetDetectionTests: XCTestCase {
         }
     }
 
-    // `.none` is also what an unknown state byte parses to
     func testNoneWithoutANewPatchIdIsUnconfirmed() {
         let active = makeState(pumpState: .active)
 

@@ -15,11 +15,7 @@ struct SynchronizePacketResponse: Codable {
     var truncated: Bool = false
     var invalidPayload: Bool = false
 
-    /// When it came in, taken as it is parsed: a command written after it can't be in it, whenever it is applied -
-    /// see `MedtrumPumpManager.statusPredatesCommand`
     var receivedAt = Date.now
-    /// `receivedAt` on the monotonic clock, which a change of the wall clock does not move - the one
-    /// `MedtrumPumpManager.uptime` stamps commands on
     var receivedUptime = TimeInterval.continuousUptime
 
     func validated(expectedPatchId: UInt64 = 0) -> SynchronizePacketResponse {
@@ -100,7 +96,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         }
 
         let state = PatchState(rawValue: totalData[0]) ?? .none
-        // a single byte is a valid state-only update, if a field mask follows, both of its bytes must be present
         guard totalData.count >= 3 else {
             return SynchronizePacketResponse(state: state, activeAlarms: [], truncated: totalData.count == 2)
         }
@@ -133,9 +128,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         let present = NotificationPacket.fields.filter { fieldMask & $0.mask != 0 }
         let expectedLength = present.reduce(0) { $0 + $1.size }
 
-        // A basal field of type none can come as its type byte alone - device 2026-10-26 10:08:55, a halt as the reservoir
-        // ran dry: 16 bytes for the 27 its mask announces, storage and the rest in their places after it. Told by the
-        // length: exactly that much short, the type byte none. It carries no basal: none is taken from it.
         let basalOffset = present.prefix(while: { $0.mask != MASK_BASAL }).reduce(0) { $0 + $1.size }
         let isBasalTypeOnly = fieldMask & MASK_BASAL != 0 &&
             syncData.count == expectedLength - (NotificationPacket.basalSize - 1) &&
@@ -147,7 +139,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
             )
         }
 
-        // validate the entire mask before parsing, short payload -> keep only the state
         guard isBasalTypeOnly || syncData.count >= expectedLength else {
             NotificationPacket.log.error(
                 "Notification payload too short - mask: \(String(fieldMask, radix: 2)) expects " +
@@ -181,7 +172,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         let parse: (Data, Int, inout SynchronizePacketResponse) -> Void
     }
 
-    /// The basal field in full - see `handle` for the one of type none that is its type byte alone
     private static let basalSize = 12
 
     private static let fields: [Field] = [
@@ -195,7 +185,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
                 delivered: data.subdata(in: offset + 1 ..< offset + 3).toDouble() * 0.05
             )
         },
-        // Just ignore this flag
         Field(mask: MASK_EXTENDED_BOLUS, size: 3) { _, _, _ in },
         Field(mask: MASK_BASAL, size: basalSize) { data, offset, output in
             let rateDelivery = UInt32(data.subdata(in: offset + 9 ..< offset + 12).toDouble())
@@ -236,9 +225,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
         },
         Field(mask: MASK_ALARM, size: 4) { data, offset, output in
             let flags = UInt16(data.subdata(in: offset ..< offset + 2).toUInt64())
-            // Bit i is the i-th alarm state as AAPS lists them, none at 0: bits 1 to 3 are the warnings, the rest comes
-            // from the patch state. Not the raw values - those only number the cases. Bit 8 is reservoir empty, which
-            // AAPS doesn't map: device 2026-10-26 09:08:55, 0x0104 with state 98, and the alarm record #1643 of bit 8.
             let warnings: [(bit: UInt16, alarm: AlarmState)] = [
                 (1, .PumpLowBattery), (2, .PumpLowReservoir), (3, .PumpExpiresSoon), (8, .ReservoirEmpty)
             ]
@@ -246,7 +232,6 @@ class NotificationPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
                 output.activeAlarms.append(alarm)
             }
 
-            // Unused parameter
             let _parameter = data.subdata(in: offset + 2 ..< offset + 4)
         },
         Field(mask: MASK_AGE, size: 4) { data, offset, output in

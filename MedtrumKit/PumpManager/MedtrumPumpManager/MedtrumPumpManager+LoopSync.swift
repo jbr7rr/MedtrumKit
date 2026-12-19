@@ -2,13 +2,11 @@ import Foundation
 
 public extension MedtrumPumpManager {
     func ensureCurrentPumpData(completion: ((Date?) -> Void)?) {
-        // Need neither the link nor a patch
         reportBolusFromLastRun()
         resendUnacknowledgedFinalsIfDue()
 
         let age = Date.now.timeIntervalSince(state.lastSync)
 
-        // Fresh or not, a bolus past its deadline is settled by a full status
         guard let activatedAt = state.patchActivatedAt,
               age > Self.loopSyncFreshnessInterval ||
               Date.now.timeIntervalSince(activatedAt) < .minutes(4) ||
@@ -25,7 +23,6 @@ public extension MedtrumPumpManager {
             return
         }
 
-        // Nothing to sync until the next session starts - the setup screens connect on their own
         guard !state.stoppedWithNoSession else {
             log.info("(ensureCurrentPumpData) patch session ended, nothing to sync: \(state.pumpState.description)")
             completion?(nil)
@@ -33,7 +30,6 @@ public extension MedtrumPumpManager {
         }
 
         syncPumpData { syncedAt in
-            // The patch out of reach: the doses waiting on its records must not wait for good
             if syncedAt == nil {
                 RecordSyncer.finalizeOverdueDosesUnread(pumpManager: self)
             }
@@ -61,8 +57,6 @@ public extension MedtrumPumpManager {
             return
         #endif
 
-        // Not counted as a command: the record sync below runs inside it, and would otherwise yield to it. Waiting all
-        // the same, until it hears back: a temp basal's records read meanwhile take no longer than as with a command
         let waiting = loopBeginsWaiting()
         ensureConnectedAndActive(isCommand: false) { error in
             if let error = error {
@@ -71,7 +65,6 @@ public extension MedtrumPumpManager {
                 return
             }
 
-            // Between commands: not ahead of the records a command reads, a temp basal's it ended
             guard let syncResult = self.betweenCommands({ self.link.write(SynchronizePacket()) }) else {
                 self.loopHearsBack(waiting, nil, completion)
                 return
@@ -105,7 +98,6 @@ public extension MedtrumPumpManager {
                     fullSync: true
                 )
 
-                // A few records before the loop hears back, so it sees the doses they finalize; the rest after
                 RecordSyncer.syncRecords(pumpManager: self, trigger: .loopSync)
 
                 self.loopHearsBack(waiting, Date.now, completion)
@@ -118,22 +110,12 @@ public extension MedtrumPumpManager {
     }
 
     internal enum HeartbeatSync {
-        /// A full status, then the records
         case full
-        /// The records doses are waiting on only
         case records
     }
 
-    /// What a heartbeat syncs, if anything: a full status when the last one is stale, or when a running bolus is past
-    /// its deadline - only a full status settles it, and dosing is refused until then, so it does not wait for the
-    /// loop. Otherwise the records doses wait on, once the patch has written them - not while a bolus runs.
     internal func heartbeatSync() -> HeartbeatSync? {
-        // Its records are being read, on the link: a full status's Synchronize would go out ahead of them, eating into
-        // their budget. The next heartbeat syncs instead.
         if let ending = pendingTempBasalEnd {
-            // Ended by a halt whose status named no record: a full status names it - asked for now, not left to the
-            // freshness interval, its records read as it comes in (`namesRecordOfTempBasalEnd`). Not with a bolus
-            // running: its end comes first.
             guard ending.awaitsRecord, state.bolusState == .noBolus else {
                 log.debug("Skipping sync, the records of the temp basal of \(ending.dose.startDate) are being read")
                 return nil
@@ -142,7 +124,6 @@ public extension MedtrumPumpManager {
             return .full
         }
 
-        // A full status of the previous patch, not taken, is as fresh a sync as any: the next one would be ignored too
         let age = Date.now.timeIntervalSince(max(state.lastSync, previousPatchsFullStatusAt.value))
         let isBolusOverdue = isRunningBolusOverdue
         let isFullSyncDue = age > Self.heartbeatSyncFreshnessInterval ||
@@ -160,12 +141,10 @@ public extension MedtrumPumpManager {
         return isFullSyncDue ? .full : .records
     }
 
-    /// A full status of the previous patch came in at `receivedAt`, not taken - see `previousPatchsFullStatusAt`
     internal func noteStatusOfThePreviousPatch(at receivedAt: Date) {
         previousPatchsFullStatusAt.value = receivedAt
     }
 
-    /// A running bolus past its deadline - a full status settles it
     internal var isRunningBolusOverdue: Bool {
         guard let doseEntry = state.bolusDose else {
             return false

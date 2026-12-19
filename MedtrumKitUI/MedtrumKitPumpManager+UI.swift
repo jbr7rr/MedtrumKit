@@ -103,7 +103,6 @@ extension MedtrumPumpManager: PumpManagerUI {
                  .hourlyMaxSuspended,
                  .lowBgSuspended,
                  .lowBgSuspended2:
-                // Suspended by the patch itself, show the reason
                 return PumpStatusHighlight(
                     localizedMessage: state.pumpState.description,
                     imageName: "pause.circle.fill",
@@ -148,7 +147,6 @@ extension MedtrumPumpManager: PumpManagerUI {
         }
 
         if expiresAt <= Date.now {
-            // Patch is expired (might still run in grace period)
             return PumpLifecycleProgress(percentComplete: 100, progressState: .critical)
         }
 
@@ -160,8 +158,6 @@ extension MedtrumPumpManager: PumpManagerUI {
         return nil
     }
 
-    // LoopKit only requires here to show "time sync required"
-    // But this is handled during connection and can be left empty
     public var pumpStatusBadge: DeviceStatusBadge? {
         state.shouldShowTimeWarning() ? MedtrumStatusBadge.timeSyncNeeded : nil
     }

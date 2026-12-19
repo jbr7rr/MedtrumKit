@@ -2,13 +2,9 @@ import LoopKit
 @testable import MedtrumKit
 import XCTest
 
-/// The manager keeps every record the sync reads in its patch's history file (`PatchRecordHistory`), and reads the ones
-/// missing on demand (`MedtrumPumpManager.fillRecordHistory`) - to the rules of the review of tomacs's reader: never
-/// waiting for the link, never while a bolus runs, only this patch's records, the sync's cursor left alone.
 final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
     private static let patch: UInt64 = 236
 
-    /// The record numbers asked for, in order
     private var requestedRecords: [Int] {
         link.writes
             .filter { $0.commandType == CommandType.GET_RECORD }
@@ -27,8 +23,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
 
     // MARK: What the sync reads
 
-    /// The records a sync run reads go to the patch's file with what the sync made of them - the text the record screen
-    /// shows. Another patch's record is not of this one's history: not kept.
     func testTheSyncKeepsThePatchsRecordsWithTheirOutcomes() async throws {
         let history = makeHistoryManager(sequence: 2)
         pumpManager.state.currentSequenceNumber = 4
@@ -52,8 +46,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
 
     // MARK: The fill
 
-    /// The missing records, newest first, `limit` of them: kept as "history read", matched to nothing - the sync's cursor
-    /// where it was, the record screen of the sync untouched
     func testTheFillReadsTheMissingRecordsNewestFirstLeavingTheSyncAlone() async {
         let history = makeHistoryManager(sequence: 5)
         history.append(alarmRecordResponse(sequence: 4, patchId: Self.patch), patchId: Self.patch, outcome: "unmatched")
@@ -79,7 +71,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(missingAfter, [1, 2])
     }
 
-    /// Up to the newest the sync went past: the ones after it are the sync's to read
     func testTheFillLeavesTheRecordsTheSyncHasNotReachedToIt() async {
         makeHistoryManager(sequence: 2)
         pumpManager.state.currentSequenceNumber = 4
@@ -93,7 +84,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.syncedSequenceNumber, 2)
     }
 
-    /// A bolus runs: the link is its notifications' - nothing asked for
     func testTheFillReadsNothingWhileABolusRuns() {
         makeHistoryManager(sequence: 3)
         let bolus = UnfinalizedDose(units: 1.0, duration: 60, activationType: .manualNoRecommendation, insulinType: nil)
@@ -106,7 +96,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         pumpManager.withDoseReportLock { pumpManager.state.bolusDose = nil }
     }
 
-    /// Another operation holds the link: never waited for - nothing asked for
     func testTheFillReadsNothingWhileTheCommandLockIsHeld() {
         makeHistoryManager(sequence: 3)
         let held = DispatchSemaphore(value: 0)
@@ -127,8 +116,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(requestedRecords, [])
     }
 
-    /// Answered with another patch's record, or another number: not kept as a record - asked once, the fill goes on; one
-    /// unreadable is not kept either. Each noted, as no record: not asked for again.
     func testRecordsThatAreNotTheOnesAskedForAreNotKept() async {
         makeHistoryManager(sequence: 3)
         scriptAlarmRecord(3, patchId: 999)
@@ -155,8 +142,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(requestedRecords, [3, 2, 1], "not asked for again")
     }
 
-    /// 25 stale slots at the newest end: the first page asks for 20 of them, the next goes past the other 5 to the
-    /// records that can be read - not stuck on the same 20
     func testStaleSlotsDoNotHoldTheFillAtTheNewestEnd() async {
         makeHistoryManager(sequence: 30)
         for sequence in (11 ... 30).reversed() {
@@ -182,7 +167,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
 
     // MARK: It gives way
 
-    /// The record sync runs - a sync, a temp basal's end being read: the fill does not start a read
     func testTheFillDoesNotStartWhileTheRecordSyncRuns() {
         makeHistoryManager(sequence: 3)
 
@@ -195,7 +179,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(requestedRecords, [])
     }
 
-    /// The record sync begins as the fill reads: it stops after that record, the sync's to go on
     func testTheFillStopsWhenTheRecordSyncBeginsMeanwhile() {
         makeHistoryManager(sequence: 3)
         let syncRuns = DispatchSemaphore(value: 0)
@@ -220,7 +203,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(requestedRecords, [3])
     }
 
-    /// Another operation waits for the command lock - a stop, a prime, the loop's sync: the fill does not start a read
     func testTheFillDoesNotStartWhileAnOperationWaitsForTheLink() {
         makeHistoryManager(sequence: 3)
         let waiting = pumpManager.loopBeginsWaiting()
@@ -232,7 +214,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(requestedRecords, [])
     }
 
-    /// An operation begins waiting for the command lock as the fill reads: it stops after that record
     func testTheFillStopsWhenAnOperationBeginsWaitingForTheLink() {
         makeHistoryManager(sequence: 3)
         let manager = pumpManager!
@@ -250,8 +231,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(requestedRecords, [3])
     }
 
-    /// A sync run turned away by the lock reads nothing more: it is no run of the heartbeat's cooldown - the next
-    /// heartbeat reads on
     func testASyncTurnedAwayByTheLockIsNoCooldownRun() {
         makeHistoryManager(sequence: 2)
         pumpManager.state.currentSequenceNumber = 3
@@ -278,7 +257,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.state.syncedSequenceNumber, 3)
     }
 
-    /// The link lost: the fill ends there
     func testALostLinkEndsTheFill() async {
         makeHistoryManager(sequence: 3)
         link.script(CommandType.GET_RECORD, .failure(.notConnected))
@@ -290,7 +268,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(requestedRecords, [3])
     }
 
-    /// No session: the base cannot be taken to serve another patch's records - nothing asked for
     func testNoFillWithoutASession() async {
         makeHistoryManager(sequence: 3)
         pumpManager.state.patchSessionEnded = true
@@ -304,8 +281,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
 
     // MARK: Which files
 
-    /// The current patch, then the previous one by its id: what the screens offer, and what is shared with the logs -
-    /// written out first
     func testTheCurrentAndThePreviousPatchAreOfferedAndShared() {
         let history = keepRecordHistory(coalesceDelay: 60)
         let state = activePatchState(patchId: Self.patch, scheduledRate: 0.6, sequence: 3, reservoir: 150)
@@ -331,8 +306,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(pumpManager.recordHistoryPatches(), [Self.patch, 235])
     }
 
-    /// A patch change with no patch known - none running, no previous one recorded: nothing to tell the files kept from
-    /// the others by - none is deleted
     func testAPruneWithNoPatchToKeepDeletesNothing() {
         let history = keepRecordHistory()
         let state = activePatchState(patchId: Self.patch, scheduledRate: 0.6, sequence: 3, reservoir: 150)
@@ -348,7 +321,6 @@ final class ManagerRecordHistoryTests: MedtrumManagerTestCase {
         XCTAssertEqual(history.patchesWithFiles(), [235, 234])
     }
 
-    /// No history kept - a manager given none: nothing offered, nothing read
     func testAManagerWithoutAHistoryKeepsNone() async {
         makeManager(activePatchState(patchId: Self.patch, scheduledRate: 0.6, sequence: 3, reservoir: 150))
 

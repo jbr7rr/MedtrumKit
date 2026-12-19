@@ -14,8 +14,6 @@ struct MedtrumSerialScannerView: UIViewControllerRepresentable {
 
     static var isSupported: Bool {
         #if targetEnvironment(simulator)
-        // No camera in the simulator, so the scan path could not be walked at
-        // all. Offer it and answer with a stand-in serial instead.
         return true
         #else
         return DataScannerViewController.isSupported
@@ -32,7 +30,7 @@ struct MedtrumSerialScannerView: UIViewControllerRepresentable {
     }
 
     #if targetEnvironment(simulator)
-    static let simulatedSerial = "4A12D828" // or 52DF1614 for a 300U model
+    static let simulatedSerial = "4A12D828"
     #endif
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
@@ -67,8 +65,6 @@ struct MedtrumSerialScannerView: UIViewControllerRepresentable {
             self.didScan = didScan
         }
 
-        /// Only an 8-character hex code is accepted; anything else in view is
-        /// ignored and the scanner keeps looking.
         func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
             guard !handled else { return }
             for item in addedItems {

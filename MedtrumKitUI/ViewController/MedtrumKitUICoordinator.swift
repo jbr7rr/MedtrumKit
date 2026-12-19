@@ -17,7 +17,6 @@ enum MedtrumUIScreen: Equatable {
     case patchDetailsScreen
     case patchPreviousDetailsScreen
     case pumpRecordsScreen
-    /// The records kept of one patch - the current one, or the one before
     case patchHistoryScreen(patchId: UInt64, isCurrentPatch: Bool)
 }
 
@@ -112,13 +111,10 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
             return [.patchActivationScreen]
         }
 
-        // Running with no session: activated, its answer lost, the sheet dismissed - back to the activation, whose retry
-        // starts the session. Nothing else does, but a status after it (`MedtrumPumpManager.startSessionOfActivatedPatchSoon`).
         if pumpManager.state.isActivatedWithNoSession {
             return [.patchActivationScreen]
         }
 
-        // running or terminated
         return [.settingsScreen]
     }
 
@@ -326,7 +322,6 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
             return hostingController(
                 rootView: PumpRecordsView(
                     viewModel: viewModel,
-                    // The store is observed directly - a nested ObservableObject would not republish
                     store: pumpManager?.recordStore ?? PumpRecordStore()
                 ),
                 title: "Patch Records"
@@ -360,7 +355,6 @@ class MedtrumKitUICoordinator: UINavigationController, PumpManagerOnboarding, Co
 
     private func pumpRemoval() {
         pumpManager?.pumpDelegate.notify { delegate in
-            // retractAlert is async in LoopKit.
             Task {
                 await delegate?.retractAlert(identifier: MedtrumAlert.patchExpiredNotification(after: .hours(1)).alert.identifier)
             }

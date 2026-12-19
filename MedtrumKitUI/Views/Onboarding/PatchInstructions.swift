@@ -1,7 +1,6 @@
 import LoopKitUI
 import SwiftUI
 
-/// One illustrated step of preparing, applying or removing a patch.
 struct PatchInstructionStep: Identifiable {
     enum Note {
         case info(String)
@@ -16,9 +15,6 @@ struct PatchInstructionStep: Identifiable {
     let notes: [Note]
 }
 
-/// The walkthroughs, in the order the patch is handled: fill and prime it
-/// while it is off the body, then attach it and insert the needle, and at the
-/// end of its life, remove it. They follow Medtrum's Nano quick start guide.
 enum PatchInstructionSteps {
     private struct Draft {
         let section: String
@@ -253,9 +249,6 @@ enum PatchInstructionSteps {
     }
 }
 
-/// A walkthrough figure. The artwork has an opaque background, so it is shown
-/// at its own proportions on a rounded card, which reads well in dark mode too.
-/// Callers decide how tall it may be.
 struct PatchStepFigure: View {
     let assetName: String
 
@@ -271,14 +264,6 @@ struct PatchStepFigure: View {
     }
 }
 
-/// The scrolling part of an overview screen: a picture above the text.
-///
-/// The text (title, warnings, description) is measured first and the picture
-/// gets the height that is left, between `minImageHeight` and
-/// `maxImageHeight`. On a short phone or with a large text size the picture
-/// shrinks so everything still fits without scrolling; only when even the
-/// smallest picture leaves too little room does the content scroll, and then
-/// what sits right under the picture is the last to go below the fold.
 struct PatchOverviewContent<Content: View>: View {
     let assetName: String
     var maxImageHeight: CGFloat = 200
@@ -319,8 +304,6 @@ struct PatchOverviewContent<Content: View>: View {
     }
 }
 
-/// A note on a step, shown as a tinted callout: orange for things that can go
-/// wrong, grey for helpful tips.
 struct PatchStepNoteView: View {
     let note: PatchInstructionStep.Note
 
@@ -374,7 +357,6 @@ struct PatchStepNoteView: View {
     }
 }
 
-/// The step-by-step walkthrough, one page per step.
 struct PatchStepsPagerView: View {
     let title: String
     let steps: [PatchInstructionStep]
@@ -467,14 +449,12 @@ struct PatchStepCard: View {
                 }
             }
             .padding()
-            .padding(.bottom, 40) // room for the page indicator
+            .padding(.bottom, 40)
         }
         .scrollIndicatorsFlash(onAppear: true)
     }
 }
 
-/// Key points shown on an overview screen, so the things that matter most
-/// are visible without opening the walkthrough.
 struct PatchKeyPoints: View {
     let notes: [PatchInstructionStep.Note]
 

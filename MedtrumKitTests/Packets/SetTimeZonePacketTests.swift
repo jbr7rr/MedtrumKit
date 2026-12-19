@@ -23,7 +23,6 @@ final class SetTimeZonePacketTests: XCTestCase {
             timeZone: TimeZone.init(abbreviation: "UTC+13")!
         )
 
-        // [108, 253] -> 64876
         let expected = Data([11, 12, 0, 0, 108, 253, 40, 51, 13, 21, 120, 0])
 
         let sequence: UInt8 = 0

@@ -2,8 +2,6 @@ import Combine
 @testable import MedtrumKit
 import XCTest
 
-/// The history screens' view models on a manager keeping its records' history: which patches offer a history, what the
-/// history screen shows of a file, and a fill read from it
 final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
     private static let patch: UInt64 = 236
     private static let previousPatch: UInt64 = 235
@@ -23,11 +21,9 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         return state
     }
 
-    /// The history offered as the previous patch's details are checked: the patch, nil if none
     private func offeredHistory(of viewModel: PreviousPatchDetailsViewModel) -> UInt64?? {
         let checked = expectation(description: "the file looked for")
         var offered: UInt64??
-        // Set on every check, nil or not: the first after the one from `init`, not run yet - this test holds the main queue
         let subscription = viewModel.$historyPatch.dropFirst().first().sink {
             offered = .some($0)
             checked.fulfill()
@@ -39,7 +35,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
 
     // MARK: The entries
 
-    /// The previous patch's details offer its history only if its file is there - and open it by its id
     func testThePreviousPatchOffersItsHistoryOnlyIfItsFileIsThere() {
         let history = keepRecordHistory()
         makeManager(previousPatchState())
@@ -56,7 +51,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         XCTAssertEqual(opened, [Self.previousPatch])
     }
 
-    /// No history kept: the previous patch's details offer none
     func testNoHistoryOfferedWithoutAHistoryKept() {
         makeManager(previousPatchState())
 
@@ -65,7 +59,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         viewModel.toHistory()
     }
 
-    /// The records screen offers the full history of the current patch - while its session runs, a history kept
     func testTheRecordsScreenOffersTheCurrentPatchsFullHistory() {
         keepRecordHistory()
         makeManager(previousPatchState())
@@ -90,8 +83,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
 
     // MARK: The history screen
 
-    /// Newest first, one per number: a number kept without its record marked as such - shown as that, never as an event.
-    /// The header counts the records, the numbers missing, and the ones that could not be read.
     @MainActor func testTheRowsAreNewestFirstWithTheUnreadableMarked() async {
         let history = keepRecordHistory()
         makeManager(previousPatchState())
@@ -129,7 +120,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         XCTAssertEqual(link.connects, 0, "nothing read off the patch as it loads")
     }
 
-    /// A fill read through the screen: the missing records read off the patch, the rows and counts read again
     @MainActor func testAFillReadsTheMissingRecordsAndReloads() async {
         let history = keepRecordHistory()
         makeManager(previousPatchState())
@@ -155,19 +145,15 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
     }
 }
 
-/// The history screen's view model on a fake manager: the pages of a fill, and the lines its stops end with
 @MainActor final class PatchHistoryViewModelTests: XCTestCase {
     private static let patch: UInt64 = 300
 
-    /// The manager's side of the history, scripted: each page of a fill, and what the file holds after it
     @MainActor private final class FakeSource: PatchHistorySource {
         var records: [StoredRecord] = []
         var missing: [Int] = []
-        /// The pages a fill gets, in order - each with what it changes of the file
         var pages: [(fill: RecordHistoryFill, then: () -> Void)] = []
         var fills = 0
         var loads = 0
-        /// Before each page is answered: what the screen showed then
         var onFill: (() -> Void)?
 
         func historyRecords(forPatch _: UInt64) async -> [StoredRecord] {
@@ -225,7 +211,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         )
     }
 
-    /// Appearing reads the file only: a fill takes the link, and runs only when asked
     func testNoFillOnAppear() async {
         let source = FakeSource()
         source.missing = [1, 2, 3]
@@ -240,7 +225,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         XCTAssertEqual(viewModel.countsLine, "0 records · 3 missing")
     }
 
-    /// The previous patch's records cannot be read off any patch: no fill offered, none run
     func testThePreviousPatchIsNeverFilled() async {
         let source = FakeSource()
         source.missing = [1, 2, 3]
@@ -254,8 +238,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         XCTAssertEqual(source.fills, 0)
     }
 
-    /// Asked, pages read one after the other until a stop: progress shown as it goes, the file read again after each page,
-    /// and the stop's line at the end
     func testPagesAreReadUntilAStopWithProgressAndAReloadEach() async {
         let source = FakeSource()
         source.missing = Array(1 ... 30)
@@ -286,7 +268,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         XCTAssertTrue(viewModel.canReadMissing, "asked again, it goes on")
     }
 
-    /// Stopped - the screen gone: no page after the one being read
     func testAStoppedFillReadsNoFurtherPage() async {
         let source = FakeSource()
         source.missing = Array(1 ... 60)
@@ -304,7 +285,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
 
         viewModel.readMissing()
         XCTAssertFalse(viewModel.canReadMissing, "one at a time")
-        // The task the tap started, run to its end
         for _ in 0 ..< 100 where source.fills == 0 || viewModel.progress != nil {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
@@ -316,7 +296,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         XCTAssertNil(viewModel.stopLine, "stopped, not a stop of the manager's")
     }
 
-    /// A fill that reads no page - stopped before it began, or with nothing it may read - leaves no progress behind
     func testAFillThatReadsNoPageLeavesNoProgress() async {
         let source = FakeSource()
         source.missing = [1, 2, 3]
@@ -336,14 +315,12 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         XCTAssertFalse(viewModel.isStopping)
         XCTAssertTrue(viewModel.canReadMissing, "asked again, it goes on")
 
-        // The guard: no source to read from - returns before any page, and still clears what is shown
         let sourceless = PatchHistoryViewModel(patchId: Self.patch, isCurrentPatch: true, source: nil)
         await sourceless.fill()
         XCTAssertNil(sourceless.progress)
         XCTAssertFalse(sourceless.isStopping)
     }
 
-    /// The counts in the catalog's plural variants: one record, one missing - not "1 records"
     func testTheCountsLineIsPluralized() async {
         let source = FakeSource()
         source.records = [Self.record(2), Self.unreadable(1)]
@@ -358,7 +335,6 @@ final class PatchHistoryManagerViewModelTests: MedtrumManagerTestCase {
         XCTAssertEqual(viewModel.countsLine, "2 records · 2 missing")
     }
 
-    /// Each stop, in a short line - none alarming
     func testEachStopMapsToItsLine() {
         XCTAssertEqual(PatchHistoryViewModel.line(for: .done), "Nothing more to read")
         XCTAssertEqual(PatchHistoryViewModel.line(for: .linkBusy), "The pump is busy — try again in a moment")

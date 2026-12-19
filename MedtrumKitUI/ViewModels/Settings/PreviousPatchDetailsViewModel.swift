@@ -12,7 +12,6 @@ class PreviousPatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
     @Published var patchLifetime: String = ""
     @Published var reservoirLevel: Double? = nil
     @Published var initialReservoirLevel: Double? = nil
-    /// The previous patch, if its records' file is there to show (`recordHistoryPatches`). Nil, no history offered.
     @Published var historyPatch: UInt64? = nil
 
     let reservoirVolumeFormatter: QuantityFormatter = {
@@ -22,7 +21,6 @@ class PreviousPatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
         return formatter
     }()
 
-    // LoopUnit has no `.volt` case, so volts are rendered via NumberFormatter + " V".
     let batteryFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
@@ -64,7 +62,6 @@ class PreviousPatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
         pumpManager?.removeStatusObserver(self)
     }
 
-    /// Opens the record history of the previous patch - offered only if its file is there
     func toHistory() {
         guard let historyPatch else {
             return
@@ -108,7 +105,6 @@ extension PreviousPatchDetailsViewModel: PumpManagerStatusObserver {
             self.initialReservoirLevel = previousPatch.initialReservoirLevel
         }
 
-        // Whether its file is there: a look at the files - off the main queue
         let patchId = previousPatch.patchId.toUInt64()
         processQueue.async {
             let historyPatch = pumpManager.recordHistoryPatches().contains(patchId) ? patchId : nil

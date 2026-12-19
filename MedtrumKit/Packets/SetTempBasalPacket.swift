@@ -11,7 +11,7 @@ class SetTempBasalPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
     let commandType: UInt8 = CommandType.SET_TEMP_BASAL
     let mimimumDataSize: Int = 17
 
-    let type: UInt8 = 6 // Fixed to temp basal value for now
+    let type: UInt8 = 6
     let rate: Double
     let duration: TimeInterval
 

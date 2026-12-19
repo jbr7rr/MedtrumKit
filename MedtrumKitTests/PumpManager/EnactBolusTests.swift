@@ -34,7 +34,6 @@ final class EnactBolusTests: XCTestCase {
         wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: 2)
     }
 
-    // tomacs, jbr7rr/MedtrumKit#216: a remote bolus and an SMB in the same second
     func testSecondBolusWhileFirstIsBeingSentIsRejectedAndFirstIsKept() {
         let first = expectation(description: "first bolus")
         pumpManager.enactBolus(units: 2.8, activationType: .manualNoRecommendation) { error in

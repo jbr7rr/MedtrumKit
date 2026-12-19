@@ -63,8 +63,6 @@ class PatchSettingsViewModel: ObservableObject {
     }
 
     var alarmOptions: [Double] {
-        // Hide all options with light & vibrations
-        // This feature is discontinued
         Array(6 ... 7).map({ Double($0) })
     }
 
@@ -142,9 +140,6 @@ class PatchSettingsViewModel: ObservableObject {
         checkDirtyState()
 
         pumpManager.pumpDelegate.notify { delegate in
-            // retractAlert and issueAlert are async in LoopKit. Both stay in one
-            // Task so the old notification is still retracted before the new one
-            // is issued -- reversing them would leave the stale alert in place.
             Task {
                 await delegate?.retractAlert(identifier: MedtrumAlert.patchExpiredNotification(after: .hours(1)).alert.identifier)
                 await delegate?.issueAlert(MedtrumAlert.patchExpiredNotification(after: self.notificationAfterActivation).alert)
@@ -163,7 +158,6 @@ extension PatchSettingsViewModel: PumpManagerStatusObserver {
             return
         }
 
-        // Don't reload the settings here, it would overwrite unsaved changes on every sync
         updateState(pumpManager.state)
     }
 
@@ -181,10 +175,8 @@ extension PatchSettingsViewModel: PumpManagerStatusObserver {
     func updateState(_ state: MedtrumPumpState) {
         DispatchQueue.main.async {
             let noActivePatch = state.patchId.isEmpty
-            // If no serial number is available, we should show the options that are supported by both 200u & 300u
             let is300u = !state.pumpSN.isEmpty && state.pumpName.contains("300U")
 
-            // Only update on change, a redraw resets the picker while scrolling
             if self.noActivePatch != noActivePatch {
                 self.noActivePatch = noActivePatch
             }

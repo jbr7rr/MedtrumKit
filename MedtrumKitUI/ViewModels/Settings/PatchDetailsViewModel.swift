@@ -22,7 +22,6 @@ class PatchDetailsViewModel: PatchLifetimeFormatting, ObservableObject {
         return formatter
     }()
 
-    // LoopUnit has no `.volt` case, so volts are rendered via NumberFormatter + " V".
     let batteryFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal

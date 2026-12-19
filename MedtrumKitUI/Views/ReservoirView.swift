@@ -6,7 +6,6 @@ struct ReservoirView: View {
     let fillColor: Color
     let maxReservoirLevel: Double
 
-    // mask height to reservoir height ratio
     let maskHeightRatio = 1.0
 
     let reservoirAspectRatio = 93.0 / 127.0

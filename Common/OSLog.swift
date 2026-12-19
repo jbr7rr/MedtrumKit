@@ -64,7 +64,6 @@ class MedtrumLogger {
             return
         }
 
-        // `logDeviceIdentifier` is a snapshot that is safe to read from any thread.
         let identifier = pumpManager.logDeviceIdentifier
 
         pumpManager.pumpDelegate.notify { delegate in
@@ -99,11 +98,6 @@ class MedtrumLogger {
     }
 }
 
-/// Appends the log entries to the log file. Shared by every MedtrumLogger, since they all write to
-/// the same file.
-///
-/// The writing itself is done on a background queue: the pump communication runs on the main queue
-/// and on the bluetooth queue, and stalling either of those makes commands time out
 private final class MedtrumLogWriter {
     static let shared = MedtrumLogWriter()
 
@@ -115,7 +109,6 @@ private final class MedtrumLogWriter {
     private let logFile: URL
     private let logFilePrev: URL
 
-    /// Only accessed from `queue`
     private var fileHandle: FileHandle?
     private var fileCreatedAt: Date?
 
@@ -129,8 +122,6 @@ private final class MedtrumLogWriter {
         dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssZ"
     }
 
-    /// Queues the entry to be appended to the log file. The timestamp is taken here, so it reflects
-    /// when the event happened instead of when it got written
     func append(_ msg: String, level: String) {
         let timestamp = Date()
 
@@ -150,7 +141,6 @@ private final class MedtrumLogWriter {
     }
 
     func debugLogs() -> [URL] {
-        // Make sure everything which has been logged so far is on disk before it gets shared
         queue.sync {
             try? self.fileHandle?.synchronize()
         }
@@ -168,7 +158,6 @@ private final class MedtrumLogWriter {
         return items
     }
 
-    /// Returns the handle to write to, rotating the log file when it is from a previous day
     private func openLogFile() -> FileHandle? {
         let startOfDay = Calendar.current.startOfDay(for: Date())
 

@@ -1,19 +1,12 @@
 import Foundation
 import LoopKit
 
-/// Stands in for the host: records what the pump manager tells it, and answers event batches the way
-/// the test asks - acknowledged straight away by default, failed, or held until `releaseHeldBatches`.
-///
-/// The manager calls in on `queue` (the delegate queue), except for device log entries, which arrive
-/// on whatever thread logged them - so everything is behind one lock.
 final class FakePumpManagerDelegate: PumpManagerDelegate {
     struct Batch {
         let events: [NewPumpEvent]
         let lastReconciliation: Date?
         let replacePendingEvents: Bool
-        /// The state the host had saved when the batch arrived: what an app killed right after storing it restarts from
         let savedState: PumpManager.RawStateValue?
-        /// The host stored it: it answered it with no error, or holds it still
         var stored = true
     }
 
@@ -35,7 +28,6 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     enum BatchReply {
         case acknowledge
         case fail(Error)
-        /// Keep the completion until `releaseHeldBatches`
         case hold
     }
 
@@ -47,7 +39,6 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     private var reply: BatchReply = .acknowledge
     private var recordedStateUpdates = 0
     private var lastSavedState: PumpManager.RawStateValue?
-    /// Every state handed over, and how many batches had arrived by then
     private var stateSaves: [(state: PumpManager.RawStateValue, batchesBefore: Int)] = []
     private var recordedStatusUpdates: [StatusUpdate] = []
     private var recordedErrors: [PumpManagerError] = []
@@ -66,7 +57,6 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         set { lock.withLock { reply = newValue } }
     }
 
-    /// Completes every held batch with `error`, on the delegate queue like the host would
     func releaseHeldBatches(error: Error? = nil) {
         let completions = lock.withLock { () -> [(Error?) -> Void] in
             defer { heldCompletions = [] }
@@ -91,8 +81,6 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         lock.withLock { recordedBatches }
     }
 
-    /// The batches the host had stored when it saved `saved`, the last time it did - and the one that came with it: what an
-    /// app killed right after storing it, and restarted from `saved`, left the host with. Nil, it never saved that state.
     func batchesStored(savingState saved: PumpManager.RawStateValue) -> [LoopOrderingChecker.Batch]? {
         let (saves, all) = lock.withLock { (stateSaves, recordedBatches) }
         let isSaved = { (state: PumpManager.RawStateValue?) -> Bool in
@@ -109,7 +97,6 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         }
     }
 
-    /// The batches as the Loop-ordering checker takes them
     var hostBatches: [LoopOrderingChecker.Batch] {
         batches.map { LoopOrderingChecker.Batch(events: $0.events, replacePendingEvents: $0.replacePendingEvents, stored: $0.stored) }
     }
@@ -122,12 +109,10 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         lock.withLock { recordedStateUpdates }
     }
 
-    /// The raw state handed over by the last `pumpManagerDidUpdateState`, as the host saves it
     var savedState: PumpManager.RawStateValue? {
         lock.withLock { lastSavedState }
     }
 
-    /// Every raw state handed over so far, oldest first
     var savedStates: [PumpManager.RawStateValue] {
         lock.withLock { stateSaves.map(\.state) }
     }
@@ -148,18 +133,15 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         lock.withLock { recordedAlerts }
     }
 
-    /// Every alert retracted, by its identifier, in order
     var retractedAlerts: [Alert.Identifier] {
         lock.withLock { recordedRetractions }
     }
 
-    /// An alert issued or retracted
     enum AlertAction: Equatable {
         case issued(Alert.Identifier)
         case retracted(Alert.Identifier)
     }
 
-    /// Every alert issued and retracted, in the order they came
     var alertActions: [AlertAction] {
         lock.withLock { recordedAlertActions }
     }
@@ -241,11 +223,9 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
             stateSaves.append((rawState, recordedBatches.count))
             return afterSaving
         }
-        // What the host does after it saved it - iAPS logs it, and tells of the pump's status - held up, say
         afterSaving?(rawState)
     }
 
-    /// Runs on the delegate queue each time the state was saved, before `pumpManagerDidUpdateState` returns
     var afterSavingState: ((PumpManager.RawStateValue) -> Void)? {
         get { lock.withLock { afterSaving } }
         set { lock.withLock { afterSaving = newValue } }

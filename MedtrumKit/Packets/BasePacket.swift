@@ -4,7 +4,6 @@ protocol MedtrumBasePacketProtocol {
     var commandType: UInt8 { get }
     var mimimumDataSize: Int { get }
 
-    // Needed to parse
     var dataSize: UInt8 { get set }
     var totalData: Data { get set }
     var sequenceNumber: UInt8 { get set }
@@ -30,7 +29,7 @@ extension MedtrumBasePacketProtocol {
             UInt8(content.count + 5),
             commandType,
             sequenceNumber,
-            0 // pkgIndex
+            0
         ])
 
         let tmp = header + content
@@ -41,7 +40,6 @@ extension MedtrumBasePacketProtocol {
             return [output]
         }
 
-        // We need to split up the command in multiple packages
         var packages: [Data] = []
 
         var pkgIndex: UInt8 = 1
@@ -66,7 +64,6 @@ extension MedtrumBasePacketProtocol {
 
     mutating func decode(_ data: Data) {
         if totalData.isEmpty {
-            // header 6 bytes + CRC byte
             guard data.count >= 7 else {
                 failed = true
                 return
@@ -89,7 +86,6 @@ extension MedtrumBasePacketProtocol {
             return
         }
 
-        // fragment header (4 bytes) + CRC byte
         guard data.count >= 5 else {
             failed = true
             return

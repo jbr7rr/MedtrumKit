@@ -1,5 +1,3 @@
-/// Laid out like the answer to CancelTempBasal: the segment the patch resumed with. Nil when the answer is too short
-/// for it - a resume is never failed over that.
 struct ResumePumpPacketResponse {
     let basalType: BasalType?
     let basalSequence: Double?

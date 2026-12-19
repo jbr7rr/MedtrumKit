@@ -11,7 +11,6 @@ class SuspendPumpPacket: MedtrumBasePacket, MedtrumBasePacketProtocol {
     }
 
     func getRequestBytes() -> Data {
-        // 3 -> cause: unknown why this is 3
         Data([3, UInt8(duration.minutes)])
     }
 
