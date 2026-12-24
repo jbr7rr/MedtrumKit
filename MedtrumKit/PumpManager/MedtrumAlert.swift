@@ -78,6 +78,8 @@ enum MedtrumAlert {
         switch self {
         case .bolusStalled:
             return .critical
+        case .patchExpiredNotification, .lowReservoir:
+            return .active
         default:
             return .timeSensitive
         }
