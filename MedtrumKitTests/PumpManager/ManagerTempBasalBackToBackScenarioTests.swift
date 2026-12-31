@@ -17,7 +17,7 @@ final class ManagerTempBasalBackToBackScenarioTests: MedtrumManagerTestCase {
 
         let writtenAtCompletion = Locked<[UInt8]?>(nil)
         let outcome: PumpManagerError?? = completion(of: "enactTempBasal") { done in
-            self.pumpManager.enactTempBasal(unitsPerHour: 0.5, for: 30 * Self.minute) { error in
+            self.pumpManager.enactTempBasal(doseId: UUID(), unitsPerHour: 0.5, for: 30 * Self.minute) { error in
                 writtenAtCompletion.value = self.link.writtenCommands
                 done(error)
             }

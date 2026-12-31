@@ -118,6 +118,7 @@ extension ManagerTempBasalScenarioTests {
         let state = activePatchState(patchId: 251, scheduledRate: 0.7, sequence: 130, reservoir: 150)
         alignPatchClock(state, patchTime: Self.ourStart)
         state.pendingTempBasal = PendingTempBasal(
+            doseId: nil,
             unitsPerHour: 0.23,
             duration: 30 * Self.minute,
             automatic: true,

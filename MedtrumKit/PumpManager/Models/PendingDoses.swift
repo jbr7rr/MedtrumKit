@@ -3,13 +3,15 @@ import Foundation
 public struct PendingBolus: RawRepresentable, Equatable {
     public typealias RawValue = [String: Any]
 
+    public let doseId: UUID?
     public let units: Double
     public let sentAt: Date
     public let sequenceAtSend: Int
     public let sequencePatchId: Int?
     public let automatic: Bool
 
-    public init(units: Double, sentAt: Date, sequenceAtSend: Int, sequencePatchId: Int? = nil, automatic: Bool) {
+    public init(doseId: UUID?, units: Double, sentAt: Date, sequenceAtSend: Int, sequencePatchId: Int? = nil, automatic: Bool) {
+        self.doseId = doseId
         self.units = units
         self.sentAt = sentAt
         self.sequenceAtSend = sequenceAtSend
@@ -24,6 +26,7 @@ public struct PendingBolus: RawRepresentable, Equatable {
             return nil
         }
         self.init(
+            doseId: (rawValue["doseId"] as? String).flatMap(UUID.init(uuidString:)),
             units: units,
             sentAt: sentAt,
             sequenceAtSend: sequenceAtSend,
@@ -34,6 +37,7 @@ public struct PendingBolus: RawRepresentable, Equatable {
 
     public var rawValue: RawValue {
         var raw: RawValue = ["units": units, "sentAt": sentAt, "sequenceAtSend": sequenceAtSend, "automatic": automatic]
+        raw["doseId"] = doseId?.uuidString
         raw["sequencePatchId"] = sequencePatchId
         return raw
     }
@@ -42,6 +46,7 @@ public struct PendingBolus: RawRepresentable, Equatable {
 public struct PendingTempBasal: RawRepresentable, Equatable {
     public typealias RawValue = [String: Any]
 
+    public let doseId: UUID?
     public let unitsPerHour: Double
     public let duration: TimeInterval
     public let automatic: Bool
@@ -52,6 +57,7 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
     public let cancelSegmentStart: Date?
 
     public init(
+        doseId: UUID?,
         unitsPerHour: Double,
         duration: TimeInterval,
         automatic: Bool,
@@ -61,6 +67,7 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
         cancelledAt: Date?,
         cancelSegmentStart: Date? = nil
     ) {
+        self.doseId = doseId
         self.unitsPerHour = unitsPerHour
         self.duration = duration
         self.automatic = automatic
@@ -79,6 +86,7 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
             return nil
         }
         self.init(
+            doseId: (rawValue["doseId"] as? String).flatMap(UUID.init(uuidString:)),
             unitsPerHour: unitsPerHour,
             duration: duration,
             automatic: automatic,
@@ -98,6 +106,7 @@ public struct PendingTempBasal: RawRepresentable, Equatable {
             "sentAt": sentAt,
             "sequenceAtSend": sequenceAtSend
         ]
+        raw["doseId"] = doseId?.uuidString
         raw["priorSegmentStart"] = priorSegmentStart
         raw["cancelledAt"] = cancelledAt
         raw["cancelSegmentStart"] = cancelSegmentStart

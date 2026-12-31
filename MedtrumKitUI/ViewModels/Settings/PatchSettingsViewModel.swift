@@ -142,10 +142,8 @@ class PatchSettingsViewModel: ObservableObject {
         checkDirtyState()
 
         pumpManager.pumpDelegate.notify { delegate in
-            Task {
-                await delegate?.retractAlert(identifier: MedtrumAlert.patchExpiredNotification(after: .hours(1)).alert.identifier)
-                await delegate?.issueAlert(MedtrumAlert.patchExpiredNotification(after: self.notificationAfterActivation).alert)
-            }
+            await delegate?.retractAlert(identifier: MedtrumAlert.patchExpiredNotification(after: .hours(1)).alert.identifier)
+            await delegate?.issueAlert(MedtrumAlert.patchExpiredNotification(after: self.notificationAfterActivation).alert)
         }
     }
 }

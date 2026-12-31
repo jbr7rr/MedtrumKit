@@ -7,7 +7,7 @@ extension ManagerBolusScenarioTests {
 
     func testBolusIsPendingWhileItsCommandGoesOutAndRegisteredInItsPlace() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
-        delegate.queue.async { Thread.sleep(forTimeInterval: 0.5) }
+        stallHost(for: 0.5)
         let sent = try sendBolus(2.0, .fragments(["0f13280000007b00ec009786a8178900"]), activationType: .automatic)
         XCTAssertNil(sent.error)
 
@@ -421,11 +421,11 @@ extension ManagerBolusScenarioTests {
 
         for answer: FakeMedtrumLink.Answer in [.failure(.notConnected), .failure(.invalidResponse(code: 8))] {
             link.script(CommandType.SET_BOLUS, answer) { [unowned self] in
-                delegate.queue.async { Thread.sleep(forTimeInterval: 0.5) }
+                stallHost(for: 0.5)
             }
             let atFailure = Locked<PumpManager.RawStateValue?>(nil)
             let failed: PumpManagerError?? = completion(of: "enactBolus") { done in
-                self.pumpManager.enactBolus(units: 1.0, activationType: .manualNoRecommendation) { error in
+                self.pumpManager.enactBolus(doseId: UUID(), units: 1.0, activationType: .manualNoRecommendation) { error in
                     atFailure.value = self.delegate.savedState
                     done(error)
                 }
@@ -732,7 +732,7 @@ extension ManagerBolusScenarioTests {
     func testBolusGoesOutWhenTheHostTakesTheStateWithinItsBound() throws {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         XCTAssertEqual(pumpManager.dosingHandOverTimeout, 10)
-        delegate.queue.async { Thread.sleep(forTimeInterval: 5) }
+        stallHost(for: 5)
 
         let started = Date.now
         let wroteAt = Locked<Date?>(nil)
@@ -813,7 +813,7 @@ extension ManagerBolusScenarioTests {
         makeManager(activePatchState(patchId: 236, scheduledRate: 0.6, sequence: 122, reservoir: 168.6))
         MedtrumLogger.pumpManager = pumpManager
         defer { MedtrumLogger.pumpManager = nil }
-        delegate.queue.async { Thread.sleep(forTimeInterval: 5) }
+        stallHost(for: 5)
 
         DispatchQueue.global().async { [pumpManager, link] in
             guard let pumpManager, let link else {

@@ -47,7 +47,7 @@ public extension MedtrumPumpManager {
                     self.state.initialReservoir = self.state.reservoir
                 }
 
-                delegate?.pumpManager(self, didReadReservoirValue: self.state.reservoir, at: Date.now) { _ in }
+                _ = try? await delegate?.pumpManager(self, didReadReservoirValue: self.state.reservoir, at: Date.now)
 
                 self.state.lastSync = Date.now
                 self.notifyStateDidChange()

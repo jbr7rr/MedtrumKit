@@ -11,7 +11,7 @@ public extension MedtrumPumpManager {
     internal func handOverState(until deadline: DispatchTime) -> Bool {
         let handedOver = DispatchSemaphore(value: 0)
         pumpDelegate.notify { delegate in
-            delegate?.pumpManagerDidUpdateState(self)
+            await delegate?.pumpManagerDidUpdateState(self)
             handedOver.signal()
         }
         return handedOver.wait(timeout: deadline) == .success

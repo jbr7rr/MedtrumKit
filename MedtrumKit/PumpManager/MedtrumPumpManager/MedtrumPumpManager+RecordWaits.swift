@@ -71,7 +71,7 @@ public extension MedtrumPumpManager {
             }
             if endedUnseen {
                 pumpDelegate.notify { delegate in
-                    delegate?.pumpManager(self, didError: .uncertainDelivery)
+                    await delegate?.pumpManager(self, didError: .uncertainDelivery)
                 }
             }
 

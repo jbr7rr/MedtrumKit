@@ -12,7 +12,7 @@ public class UnfinalizedDose {
     public let value: Double
     public let insulinType: InsulinType?
     public let automatic: Bool
-    public var decisionId: UUID?
+    public var doseId: UUID?
 
     public enum FinishReason: String {
         /// The patch reported the bolus complete, with what it delivered - or the temp basal ran its course
@@ -287,7 +287,7 @@ public class UnfinalizedDose {
             return nil
         }
 
-        decisionId = (rawValue["decisionId"] as? String).flatMap(UUID.init(uuidString:))
+        doseId = ((rawValue["doseId"] ?? rawValue["decisionId"]) as? String).flatMap(UUID.init(uuidString:))
         state.pumpStartTime = rawValue["pumpStartTime"] as? Date
         state.finishReason = (rawValue["finishReason"] as? FinishReason.RawValue).flatMap(FinishReason.init(rawValue:))
         state.finishedAt = rawValue["finishedAt"] as? Date
@@ -350,7 +350,7 @@ public class UnfinalizedDose {
         raw["deliveredUnits"] = state.deliveredUnits
         raw["insulinType"] = insulinType?.rawValue
         raw["automatic"] = automatic
-        raw["decisionId"] = decisionId?.uuidString
+        raw["doseId"] = doseId?.uuidString
         raw["pumpStartTime"] = state.pumpStartTime
         raw["finishReason"] = state.finishReason?.rawValue
         raw["finishedAt"] = state.finishedAt
@@ -760,7 +760,7 @@ public class UnfinalizedDose {
                 startDate: startDate,
                 value: roundBasalRate(value),
                 unit: .unitsPerHour,
-                decisionId: decisionId,
+                doseId: doseId,
                 insulinType: insulinType
             )
 
@@ -931,7 +931,7 @@ public class UnfinalizedDose {
             endDate: endDate,
             value: value.rounded(toPlaces: 2),
             unit: .units,
-            decisionId: decisionId,
+            doseId: doseId,
             deliveredUnits: deliveredUnits?.rounded(toPlaces: 2),
             insulinType: insulinType,
             automatic: automatic,
@@ -946,7 +946,7 @@ public class UnfinalizedDose {
             endDate: endDate,
             value: value,
             unit: .unitsPerHour,
-            decisionId: decisionId,
+            doseId: doseId,
             deliveredUnits: deliveredUnits?.rounded(toPlaces: 2),
             insulinType: insulinType,
             automatic: automatic,

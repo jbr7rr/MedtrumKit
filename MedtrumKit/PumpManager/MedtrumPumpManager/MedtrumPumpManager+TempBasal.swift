@@ -2,16 +2,16 @@ import LoopKit
 
 public extension MedtrumPumpManager {
     func enactTempBasal(
-        decisionId: UUID? = nil,
+        doseId: UUID,
         unitsPerHour: Double,
         for duration: TimeInterval,
         completion: @escaping (LoopKit.PumpManagerError?) -> Void
     ) {
-        enactTempBasal(decisionId: decisionId, unitsPerHour: unitsPerHour, duration: duration, automatic: true, completion: completion)
+        enactTempBasal(doseId: doseId, unitsPerHour: unitsPerHour, duration: duration, automatic: true, completion: completion)
     }
 
     func enactTempBasal(
-        decisionId: UUID? = nil,
+        doseId: UUID?,
         unitsPerHour: Double,
         duration: TimeInterval,
         automatic: Bool,
@@ -167,6 +167,7 @@ public extension MedtrumPumpManager {
             let priorSegmentStart = self.doseReportLock.withLock { () -> Date? in
                 let priorSegmentStart = self.state.lastSegmentStart
                 self.state.pendingTempBasal = PendingTempBasal(
+                    doseId: doseId,
                     unitsPerHour: unitsPerHour,
                     duration: duration,
                     automatic: automatic,
@@ -286,7 +287,7 @@ public extension MedtrumPumpManager {
                     confirmation: .uncertain,
                     startDate: sentAt
                 )
-                unconfirmed.decisionId = decisionId
+                unconfirmed.doseId = doseId
                 unconfirmed.noteWritten(at: writtenAt, uptime: writtenUptime)
                 let kept = self.keepUnconfirmedTempBasal(
                     unconfirmed,
@@ -328,7 +329,7 @@ public extension MedtrumPumpManager {
                 automatic: automatic,
                 startDate: max(self.now(), Self.earliestAfter(self.state.basalDose))
             )
-            tempBasalDose.decisionId = decisionId
+            tempBasalDose.doseId = doseId
             tempBasalDose.noteCommand(sentAt: sentAt, uptime: sentUptime, sequence: sequenceAtSend)
             tempBasalDose.noteWritten(at: writtenAt, uptime: writtenUptime)
 

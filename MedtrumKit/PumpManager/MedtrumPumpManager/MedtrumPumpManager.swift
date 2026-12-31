@@ -226,15 +226,6 @@ public class MedtrumPumpManager: DeviceManager {
         MedtrumPumpManager.onboardingSupportedBolusVolumes
     }
 
-    public var delegateQueue: DispatchQueue! {
-        get {
-            pumpDelegate.queue
-        }
-        set {
-            pumpDelegate.queue = newValue
-        }
-    }
-
     public func roundToSupportedBolusVolume(units: Double) -> Double {
         supportedBolusVolumes.last(where: { $0 <= units + Self.stepNoise }) ?? 0
     }
@@ -333,7 +324,7 @@ public class MedtrumPumpManager: DeviceManager {
                 return
             }
 
-            delegate.pumpManagerBLEHeartbeatDidFire(self)
+            await delegate.pumpManagerBLEHeartbeatDidFire(self)
         }
     }
 
@@ -381,7 +372,8 @@ public extension MedtrumPumpManager {
             basalDeliveryState: state.basalDeliveryState,
             bolusState: state.bolusDeliveryState,
             insulinType: state.insulinType,
-            deliveryIsUncertain: state.deliveryIsUncertain
+            deliveryIsUncertain: state.deliveryIsUncertain,
+            reservoirLevel: state.patchId.isEmpty ? nil : .measured(units: state.pumpState == .reservoirEmpty ? 0 : state.reservoir)
         )
     }
 

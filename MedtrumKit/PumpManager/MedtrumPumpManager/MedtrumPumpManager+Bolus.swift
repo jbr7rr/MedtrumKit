@@ -21,7 +21,7 @@ public extension MedtrumPumpManager {
     }
 
     func enactBolus(
-        decisionId: UUID? = nil,
+        doseId: UUID,
         units: Double,
         activationType: LoopKit.BolusActivationType,
         completion: @escaping (LoopKit.PumpManagerError?) -> Void
@@ -91,6 +91,7 @@ public extension MedtrumPumpManager {
             self.doseReportLock.withLock {
                 self.earlyBolusCompletion = nil
                 self.state.pendingBolus = PendingBolus(
+                    doseId: doseId,
                     units: units,
                     sentAt: sentAt,
                     sequenceAtSend: sequenceAtSend,
@@ -180,7 +181,7 @@ public extension MedtrumPumpManager {
                 confirmation: outcome == .unknown ? .uncertain : .confirmed,
                 startDate: sentAt
             )
-            doseEntry.decisionId = decisionId
+            doseEntry.doseId = doseId
             doseEntry.noteCommand(sentAt: sentAt, uptime: sentUptime, sequence: sequenceAtSend, patchId: sequencePatchId)
             doseEntry.noteWritten(at: writtenAt, uptime: writtenUptime)
 
@@ -303,7 +304,7 @@ public extension MedtrumPumpManager {
             warnOfUncertainBolus(dose)
         } else {
             pumpDelegate.notify { delegate in
-                delegate?.pumpManager(self, didError: .uncertainDelivery)
+                await delegate?.pumpManager(self, didError: .uncertainDelivery)
             }
         }
         emitAlert(alertType: .bolusCountedAsDeliveredAtSessionEnd(units: dose.value, sentAt: dose.sentAt ?? dose.startDate))

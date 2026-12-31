@@ -23,7 +23,7 @@ public extension MedtrumPumpManager {
             let oldStatus = self.status(self.oldState)
 
             self.pumpDelegate.notify { delegate in
-                delegate?.pumpManagerDidUpdateState(self)
+                await delegate?.pumpManagerDidUpdateState(self)
                 delegate?.pumpManager(self, didUpdate: status, oldStatus: oldStatus)
             }
 
@@ -38,25 +38,22 @@ public extension MedtrumPumpManager {
     internal func emitAlert(alertType: MedtrumAlert, retractingFirst: Bool = false) {
         let alert = alertType.alert
         pumpDelegate.notify { delegate in
-            Task {
-                if retractingFirst {
-                    await delegate?.retractAlert(identifier: alert.identifier)
-                }
-                await delegate?.issueAlert(alert)
+            if retractingFirst {
+                await delegate?.retractAlert(identifier: alert.identifier)
             }
+            await delegate?.issueAlert(alert)
 
             if let pumpEvent = NewPumpEvent.alert(type: alertType) {
-                delegate?.pumpManager(
-                    self,
-                    hasNewPumpEvents: [pumpEvent],
-                    lastReconciliation: self.state.lastSync,
-                    replacePendingEvents: false,
-                    completion: { error in
-                        if let error = error {
-                            self.handlePumpDelegateError(method: "hasNewPumpEvents", error)
-                        }
-                    }
-                )
+                do {
+                    try await delegate?.pumpManager(
+                        self,
+                        hasNewPumpEvents: [pumpEvent],
+                        lastReconciliation: self.state.lastSync,
+                        replacePendingEvents: false
+                    )
+                } catch {
+                    self.handlePumpDelegateError(method: "hasNewPumpEvents", error)
+                }
             }
         }
     }
@@ -94,17 +91,14 @@ public extension MedtrumPumpManager {
 
     func emitReservoirLevel() {
         pumpDelegate.notify { delegate in
-            delegate?.pumpManager(
-                self,
-                didReadReservoirValue: self.state.reservoir.rounded(toPlaces: 1),
-                at: Date.now
-            ) { result in
-                switch result {
-                case let .failure(error):
-                    self.handlePumpDelegateError(method: "didReadReservoirValue", error)
-                case .success:
-                    break
-                }
+            do {
+                _ = try await delegate?.pumpManager(
+                    self,
+                    didReadReservoirValue: self.state.reservoir.rounded(toPlaces: 1),
+                    at: Date.now
+                )
+            } catch {
+                self.handlePumpDelegateError(method: "didReadReservoirValue", error)
             }
         }
     }
@@ -214,31 +208,31 @@ public extension MedtrumPumpManager {
                 return
             }
 
-            delegate.pumpManagerDidUpdateState(self)
+            await delegate.pumpManagerDidUpdateState(self)
 
             for dose in finals {
                 self.warnOfBolusCountedAtSessionEnd(dose)
             }
 
-            delegate.pumpManager(
-                self,
-                hasNewPumpEvents: events,
-                lastReconciliation: self.state.lastSync,
-                replacePendingEvents: replacePendingEvents
-            ) { error in
-                if let error = error {
-                    self.handlePumpDelegateError(method: "hasNewPumpEvents", error)
-                    self.notInFlight(held)
-                    return
-                }
-
-                self.doseReportLock.withLock {
-                    self.loopWatermarkModel.store(events, replacePendingEvents: replacePendingEvents)
-                    self.state.loopWatermark = self.loopWatermarkModel.date
-                }
-                self.acknowledgeHeld(held)
-                self.acknowledgeFinals(finals)
+            do {
+                try await delegate.pumpManager(
+                    self,
+                    hasNewPumpEvents: events,
+                    lastReconciliation: self.state.lastSync,
+                    replacePendingEvents: replacePendingEvents
+                )
+            } catch {
+                self.handlePumpDelegateError(method: "hasNewPumpEvents", error)
+                self.notInFlight(held)
+                return
             }
+
+            self.doseReportLock.withLock {
+                self.loopWatermarkModel.store(events, replacePendingEvents: replacePendingEvents)
+                self.state.loopWatermark = self.loopWatermarkModel.date
+            }
+            self.acknowledgeHeld(held)
+            self.acknowledgeFinals(finals)
         }
     }
 

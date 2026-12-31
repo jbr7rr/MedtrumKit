@@ -366,7 +366,7 @@ extension ManagerTempBasalScenarioTests {
         notifyOnTheManagersClock(PatchBytes.basalNotification(
             type: .STANDARD, sequence: 120, patchId: 251, start: Self.c1.addingTimeInterval(2), rate: 0.7
         ))
-        delegate.queue.sync {}
+        waitForHost()
         XCTAssertTrue(reports(of: .resume).isEmpty, "the resume held back with the suspend")
         XCTAssertTrue(reports(of: .suspend).isEmpty, "the suspend still held back")
         XCTAssertEqual(pumpManager.state.basalDose.type, .resume)
@@ -393,7 +393,7 @@ extension ManagerTempBasalScenarioTests {
         notifyOnTheManagersClock(PatchBytes.basalNotification(
             type: .STANDARD, sequence: 120, patchId: 251, start: haltedAt.addingTimeInterval(4), rate: 0.7
         ))
-        delegate.queue.sync {}
+        waitForHost()
         XCTAssertEqual(pumpManager.state.basalDose.type, .resume, "the resume held with the suspend")
 
         release.signal()
@@ -494,7 +494,7 @@ extension ManagerTempBasalScenarioTests {
         ))
         advanceClock(by: 60)
         notifyOnTheManagersClock(Self.halted(at: Self.c1.addingTimeInterval(62), newestRecord: 120))
-        delegate.queue.sync {}
+        waitForHost()
         XCTAssertTrue(reports(of: .suspend).isEmpty, "both suspends held back")
         XCTAssertTrue(reports(of: .resume).isEmpty, "the resume held back with them")
         XCTAssertEqual(pumpManager.state.basalDose.type, .suspend)
@@ -830,6 +830,7 @@ extension ManagerTempBasalScenarioTests {
         state.basalState = .tempBasal
         alignPatchClock(state, patchTime: Self.patchTime(399_933_337))
         state.pendingTempBasal = PendingTempBasal(
+            doseId: nil,
             unitsPerHour: 0,
             duration: Self.hour,
             automatic: true,

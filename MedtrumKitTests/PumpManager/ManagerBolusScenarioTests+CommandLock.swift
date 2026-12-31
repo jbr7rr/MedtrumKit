@@ -11,7 +11,7 @@ extension ManagerBolusScenarioTests {
         let secondDone = expectation(description: "second bolus")
         let secondResult = Locked<PumpManagerError?>(nil)
         link.script(CommandType.SET_BOLUS, .fragments(["0f1343000000a903ec00f907ab17b300"])) { [unowned self] in
-            pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { error in
+            pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { error in
                 secondResult.value = error
                 secondDone.fulfill()
             }
@@ -45,7 +45,7 @@ extension ManagerBolusScenarioTests {
 
         let atRejection = Locked<(bolus: UnfinalizedDose?, cancelingSince: Date?)?>(nil)
         let rejected: PumpManagerError?? = completion(of: "enactBolus") { done in
-            self.pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { error in
+            self.pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { error in
                 atRejection.value = (self.pumpManager.state.bolusDose, self.pumpManager.state.cancelingBolusSince)
                 done(error)
             }
@@ -68,7 +68,7 @@ extension ManagerBolusScenarioTests {
         link.script(CommandType.SET_BOLUS, .fragments(["0f1343000000a903ec00f907ab17b300"])) { [unowned self] in
             link.connectError = .failedToConnectToDevice
             let reported = DispatchSemaphore(value: 0)
-            pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { error in
+            pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { error in
                 secondResult.value = error
                 reported.signal()
                 secondDone.fulfill()
@@ -229,7 +229,7 @@ extension ManagerBolusScenarioTests {
         let release = holdCommandLock()
         let cancel = startCancel()
         pumpManager.withDoseReportLock {
-            pumpManager.state.pendingBolus = PendingBolus(units: 1, sentAt: Date.now, sequenceAtSend: 122, automatic: true)
+            pumpManager.state.pendingBolus = PendingBolus(doseId: nil, units: 1, sentAt: Date.now, sequenceAtSend: 122, automatic: true)
         }
 
         release()
