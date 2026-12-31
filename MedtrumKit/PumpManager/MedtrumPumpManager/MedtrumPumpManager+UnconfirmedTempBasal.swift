@@ -217,6 +217,7 @@ public extension MedtrumPumpManager {
                 confirmation: .uncertain,
                 startDate: pending.sentAt
             )
+            dose.doseId = pending.doseId
             dose.noteCommand(
                 sentAt: pending.sentAt,
                 uptime: nil,
@@ -334,7 +335,7 @@ public extension MedtrumPumpManager {
         }
         state.unconfirmedTempBasal = nil
         pumpDelegate.notify { delegate in
-            delegate?.pumpManager(self, didError: .uncertainDelivery)
+            await delegate?.pumpManager(self, didError: .uncertainDelivery)
         }
     }
 
@@ -460,7 +461,7 @@ public extension MedtrumPumpManager {
                 return
             }
 
-            delegate.pumpManager(self, didError: .uncertainDelivery)
+            await delegate.pumpManager(self, didError: .uncertainDelivery)
         }
     }
 
@@ -511,6 +512,7 @@ public extension MedtrumPumpManager {
             automatic: pending.automatic,
             startDate: start
         )
+        tempBasalDose.doseId = pending.doseId
         tempBasalDose.noteCommand(sentAt: sentAt, uptime: unconfirmed.sentUptime, sequence: unconfirmed.sequenceAtSend ?? 0)
         if let writtenAt = unconfirmed.writtenAt {
             tempBasalDose.noteWritten(at: writtenAt, uptime: unconfirmed.writtenUptime)
@@ -571,6 +573,7 @@ public extension MedtrumPumpManager {
             automatic: pending.automatic,
             startDate: start
         )
+        tempBasalDose.doseId = pending.doseId
         tempBasalDose.noteCommand(sentAt: sentAt, uptime: nil, sequence: unconfirmed.sequenceAtSend ?? 0)
         if let writtenAt = unconfirmed.writtenAt {
             tempBasalDose.noteWritten(at: writtenAt, uptime: nil)
@@ -622,7 +625,7 @@ public extension MedtrumPumpManager {
             }
         }
         pumpDelegate.notify { delegate in
-            delegate?.pumpManager(self, didError: .uncertainDelivery)
+            await delegate?.pumpManager(self, didError: .uncertainDelivery)
         }
     }
 

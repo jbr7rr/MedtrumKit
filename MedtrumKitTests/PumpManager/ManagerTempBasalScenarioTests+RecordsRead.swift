@@ -29,10 +29,9 @@ extension ManagerTempBasalScenarioTests {
 
         let host = FakePumpManagerDelegate()
         let restarted = MedtrumPumpManager(state: restored, link: FakeMedtrumLink())
-        restarted.delegateQueue = host.queue
         restarted.pumpManagerDelegate = host
         restarted.emitPumpEvents([])
-        host.queue.sync {}
+        waitForHost(of: restarted)
 
         let events = try XCTUnwrap(host.batches.first?.events.compactMap(\.dose))
         XCTAssertEqual(events.map(\.unitsPerHour), [1.2, 0.7])
@@ -70,7 +69,7 @@ extension ManagerTempBasalScenarioTests {
 
         let bolusDone = expectation(description: "enactBolus")
         link.script(CommandType.GET_RECORD, .fragments(PatchBytes.otherRecord(type: 10, sequence: 131, patchId: 236))) { [unowned self] in
-            pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { _ in bolusDone.fulfill() }
+            pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { _ in bolusDone.fulfill() }
             giveTime { self.link.writtenCommands.contains(CommandType.SET_BOLUS) }
         }
         XCTAssertNil(commandTempBasal(0.5, duration: 30 * Self.minute))
@@ -94,7 +93,7 @@ extension ManagerTempBasalScenarioTests {
         let bolusDone = expectation(description: "enactBolus")
         let bolusDuringRead = Locked(false)
         link.script(CommandType.GET_RECORD, .fragments(PatchBytes.otherRecord(type: 10, sequence: 131, patchId: 236))) { [unowned self] in
-            pumpManager.enactBolus(units: 1, activationType: .manualNoRecommendation) { _ in bolusDone.fulfill() }
+            pumpManager.enactBolus(doseId: UUID(), units: 1, activationType: .manualNoRecommendation) { _ in bolusDone.fulfill() }
             bolusDuringRead.value = giveTime { self.link.writtenCommands.contains(CommandType.SET_BOLUS) }
         }
         syncRecords()
@@ -240,7 +239,7 @@ extension ManagerTempBasalScenarioTests {
     func testHandOverBeforeTheReadIsNotCountedInItsBudget() {
         runTempBasalOfOurs()
         link.script(CommandType.CANCEL_TEMP_BASAL, .fragments(cancelAnswer(record: 132))) { [unowned self] in
-            delegate.queue.async { Thread.sleep(forTimeInterval: 2.5) }
+            stallHost(for: 2.5)
         }
         link.script(CommandType.GET_RECORD, .fragments(PatchBytes.otherRecord(type: 10, sequence: 131, patchId: 251))) { [unowned self] in
             advanceClock(by: 9)
@@ -464,7 +463,7 @@ extension ManagerTempBasalScenarioTests {
     func testSuspendWithNothingToReadDoesNotWaitForTheHost() {
         runTempBasalOfOurs()
         link.script(CommandType.SUSPEND_PUMP, .fragments(["071c050000001800"])) { [unowned self] in
-            delegate.queue.async { Thread.sleep(forTimeInterval: 4) }
+            stallHost(for: 4)
         }
 
         let started = Date.now
@@ -517,7 +516,7 @@ extension ManagerTempBasalScenarioTests {
         let tempBasalDone = expectation(description: "enactTempBasal")
         let tempBasalResult = Locked<PumpManagerError?>(nil)
         link.script(CommandType.SET_BOLUS, .fragments(["0f13280000007b00ec009786a8178900"])) { [unowned self] in
-            pumpManager.enactTempBasal(unitsPerHour: 0.5, for: 30 * Self.minute) { error in
+            pumpManager.enactTempBasal(doseId: UUID(), unitsPerHour: 0.5, for: 30 * Self.minute) { error in
                 tempBasalResult.value = error
                 tempBasalDone.fulfill()
             }
@@ -854,19 +853,20 @@ extension ManagerTempBasalScenarioTests {
         pumpManager.emitPumpEvents([])
         settle()
 
+        XCTAssertEqual(delegate.batches.count, 1, "the next batch waits for the one the host is storing")
+
+        delegate.batchReply = .fail(NSError(domain: "host", code: 1))
+        delegate.releaseHeldBatches(error: NSError(domain: "host", code: 1))
+        settle()
         XCTAssertEqual(delegate.batches.count, 2)
         XCTAssertTrue(delegate.batches.allSatisfy { $0.events.contains { $0.dose?.type == .suspend } })
         XCTAssertEqual(resent(), 0, "warned of while its batch awaited its answer")
 
-        delegate.releaseHeldBatches(error: NSError(domain: "host", code: 1))
-        settle()
         pumpManager.emitPumpEvents([])
         settle()
 
         XCTAssertEqual(delegate.batches.last?.events.contains { $0.dose?.type == .suspend }, true)
         XCTAssertEqual(resent(), 1)
-        delegate.releaseHeldBatches()
-        settle()
     }
 
     func testHeldBackDoseOfARestartADayAfterTheKillGoesOutWithItsTempBasalsFinal() throws {

@@ -370,7 +370,7 @@ final class ManagerRecordLifecycleTests: MedtrumManagerTestCase {
         state.lastShownNotDeliveringAt = t0.addingTimeInterval(450)
         state.skippedRecordSequences = [120]
         state.answeredBolusRecords = [123]
-        let pending = PendingBolus(units: 1.5, sentAt: t0.addingTimeInterval(500), sequenceAtSend: 124, automatic: true)
+        let pending = PendingBolus(doseId: nil, units: 1.5, sentAt: t0.addingTimeInterval(500), sequenceAtSend: 124, automatic: true)
         state.pendingBolus = pending
 
         let restored = MedtrumPumpState(rawValue: try roundTripped(state.rawValue))

@@ -1178,6 +1178,8 @@ final class ManagerBolusScenarioTests: MedtrumManagerTestCase {
         let data = try PropertyListSerialization.data(fromPropertyList: raw, format: .binary, options: 0)
         let saved = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
         delegate.batchReply = .acknowledge
+        delegate.releaseHeldBatches()
+        settle()
         makeManager(MedtrumPumpState(rawValue: saved))
 
         link.script(

@@ -478,4 +478,44 @@ extension ManagerTempBasalScenarioTests {
         XCTAssertEqual(pumpManager.state.basalDose.type, .basal)
         XCTAssertEqual(pumpManager.state.basalState, .active)
     }
+
+    /// After such a rejection a status shows the temp basal running: the next set cancels it first, and goes through
+    func testSetAfterARejectedOneCancelsTheTempBasalAStatusShows() {
+        runTempBasalOfOurs()
+        pumpManager.state.basalState = .active
+        link.script(CommandType.SET_TEMP_BASAL, .failure(.invalidResponse(code: 8)))
+        XCTAssertNotNil(commandTempBasal(0.5, duration: 30 * Self.minute))
+
+        link.notify(PatchBytes.basalNotification(type: .ABSOLUTE_TEMP, sequence: 130, patchId: 251, start: Self.ourStart, rate: 1.2))
+        settle()
+        XCTAssertEqual(pumpManager.state.basalState, .tempBasal)
+
+        scriptCancelAndSet()
+        link.script(CommandType.GET_RECORD, recordOfOurTempBasal(delivered: 0.35))
+        XCTAssertNil(commandTempBasal(0.5, duration: 30 * Self.minute))
+        settle()
+
+        XCTAssertEqual(
+            Array(link.writtenCommands.prefix(3)),
+            [CommandType.SET_TEMP_BASAL, CommandType.CANCEL_TEMP_BASAL, CommandType.SET_TEMP_BASAL]
+        )
+        XCTAssertEqual(pumpManager.state.basalDose.value, 0.5, accuracy: 0.001)
+    }
+
+    /// A full status the patch answered before the set, taken after it: the schedule it shows began before the temp basal.
+    /// It does not end it, so the next set still cancels first.
+    func testFullStatusFromBeforeTheSetLeavesTheTempBasalRunning() {
+        makeManager(activePatchState(patchId: 251, scheduledRate: 0.7, sequence: 131, reservoir: 150))
+        link.script(CommandType.SET_TEMP_BASAL, setAnswer())
+        XCTAssertNil(commandTempBasal(0.5, duration: 30 * Self.minute))
+        settle()
+        let tempBasal = pumpManager.state.basalDose
+
+        link.deliverFullStatus(notification: scheduledBasalRunning(), duringReconnect: false)
+        settle()
+
+        XCTAssertEqual(pumpManager.state.basalState, .tempBasal)
+        XCTAssertTrue(pumpManager.state.basalDose === tempBasal)
+        XCTAssertFalse(tempBasal.isFinished)
+    }
 }

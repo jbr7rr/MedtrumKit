@@ -1,7 +1,7 @@
 import Foundation
 import LoopKit
 
-final class FakePumpManagerDelegate: PumpManagerDelegate {
+final class FakePumpManagerDelegate {
     struct Batch {
         let events: [NewPumpEvent]
         let lastReconciliation: Date?
@@ -31,11 +31,9 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         case hold
     }
 
-    let queue = DispatchQueue(label: "com.nightscout.MedtrumKitTests.fakeDelegate")
-
     private let lock = NSLock()
     private var recordedBatches: [Batch] = []
-    private var heldCompletions: [(batch: Int, completion: (Error?) -> Void)] = []
+    private var heldBatches: [(batch: Int, reply: CheckedContinuation<Void, Error>)] = []
     private var reply: BatchReply = .acknowledge
     private var recordedStateUpdates = 0
     private var lastSavedState: PumpManager.RawStateValue?
@@ -58,19 +56,21 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     }
 
     func releaseHeldBatches(error: Error? = nil) {
-        let completions = lock.withLock { () -> [(Error?) -> Void] in
-            defer { heldCompletions = [] }
+        let replies = lock.withLock { () -> [CheckedContinuation<Void, Error>] in
+            defer { heldBatches = [] }
             if error != nil {
-                for held in heldCompletions {
+                for held in heldBatches {
                     recordedBatches[held.batch].stored = false
                 }
             }
-            return heldCompletions.map(\.completion)
+            return heldBatches.map(\.reply)
         }
 
-        queue.async {
-            for completion in completions {
-                completion(error)
+        for reply in replies {
+            if let error {
+                reply.resume(throwing: error)
+            } else {
+                reply.resume()
             }
         }
     }
@@ -102,7 +102,7 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     }
 
     var heldBatchCount: Int {
-        lock.withLock { heldCompletions.count }
+        lock.withLock { heldBatches.count }
     }
 
     var stateUpdates: Int {
@@ -154,16 +154,17 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         lock.withLock { recordedHeartbeats }
     }
 
-    // MARK: PumpManagerDelegate
+}
 
+// In an extension: `PersistedAlertStore` would put the whole class on the main actor
+extension FakePumpManagerDelegate: PumpManagerDelegate {
     func pumpManager(
         _: PumpManager,
         hasNewPumpEvents events: [NewPumpEvent],
         lastReconciliation: Date?,
-        replacePendingEvents: Bool,
-        completion: @escaping (Error?) -> Void
-    ) {
-        let reply = lock.withLock { () -> BatchReply in
+        replacePendingEvents: Bool
+    ) async throws {
+        let (reply, batch) = lock.withLock { () -> (BatchReply, Int) in
             var stored = true
             if case .fail = self.reply {
                 stored = false
@@ -176,19 +177,18 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
                 stored: stored
             ))
 
-            if case .hold = self.reply {
-                heldCompletions.append((recordedBatches.count - 1, completion))
-            }
-            return self.reply
+            return (self.reply, recordedBatches.count - 1)
         }
 
         switch reply {
         case .acknowledge:
-            completion(nil)
+            return
         case let .fail(error):
-            completion(error)
+            throw error
         case .hold:
-            break
+            try await withCheckedThrowingContinuation { reply in
+                lock.withLock { heldBatches.append((batch, reply)) }
+            }
         }
     }
 
@@ -200,19 +200,17 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
     func pumpManager(
         _: PumpManager,
         didReadReservoirValue units: Double,
-        at date: Date,
-        completion: @escaping (Swift.Result<(newValue: ReservoirValue, lastValue: ReservoirValue?, areStoredValuesContinuous: Bool), Error>)
-            -> Void
-    ) {
+        at date: Date
+    ) async throws -> (newValue: ReservoirValue, lastValue: ReservoirValue?, areStoredValuesContinuous: Bool) {
         lock.withLock {
             recordedReservoirReads.append(ReservoirRead(units: units, date: date))
         }
 
-        completion(.success((
+        return (
             newValue: FakeReservoirValue(startDate: date, unitVolume: units),
             lastValue: nil,
             areStoredValuesContinuous: true
-        )))
+        )
     }
 
     func pumpManagerDidUpdateState(_ pumpManager: PumpManager) {
@@ -253,7 +251,7 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
         false
     }
 
-    func pumpManagerWillDeactivate(_: PumpManager) {}
+    func pumpManagerWantsDeletion(_: PumpManager) {}
 
     func pumpManagerPumpWasReplaced(_: PumpManager) {}
 
@@ -263,11 +261,8 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
 
     func pumpManager(
         _: PumpManager,
-        didRequestBasalRateScheduleChange _: BasalRateSchedule,
-        completion: @escaping (Error?) -> Void
-    ) {
-        completion(nil)
-    }
+        didRequestBasalRateScheduleChange _: BasalRateSchedule
+    ) {}
 
     func startDateToFilterNewPumpEvents(for _: PumpManager) -> Date {
         Date.distantPast
@@ -279,6 +274,10 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
 
     var automaticDosingEnabled: Bool {
         true
+    }
+
+    var automatedTreatmentState: AutomatedTreatmentState? {
+        nil
     }
 
     // MARK: DeviceManagerDelegate
@@ -315,19 +314,16 @@ final class FakePumpManagerDelegate: PumpManagerDelegate {
 
     // MARK: PersistedAlertStore
 
-    func doesIssuedAlertExist(identifier _: Alert.Identifier, completion: @escaping (Swift.Result<Bool, Error>) -> Void) {
-        completion(.success(false))
+    func doesIssuedAlertExist(identifier _: Alert.Identifier) -> Bool {
+        false
     }
 
-    func lookupAllUnretracted(managerIdentifier _: String, completion: @escaping (Swift.Result<[PersistedAlert], Error>) -> Void) {
-        completion(.success([]))
+    func lookupAllUnretracted(managerIdentifier _: String) -> [PersistedAlert] {
+        []
     }
 
-    func lookupAllUnacknowledgedUnretracted(
-        managerIdentifier _: String,
-        completion: @escaping (Swift.Result<[PersistedAlert], Error>) -> Void
-    ) {
-        completion(.success([]))
+    func lookupAllUnacknowledgedUnretracted(managerIdentifier _: String) -> [PersistedAlert] {
+        []
     }
 
     func recordRetractedAlert(_: Alert, at _: Date) {}

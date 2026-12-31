@@ -18,7 +18,7 @@ extension ManagerBolusScenarioTests {
 
         let sent = expectation(description: "enactBolus")
         let error = Locked<PumpManagerError??>(nil)
-        pumpManager.enactBolus(units: 2, activationType: .manualNoRecommendation) { outcome in
+        pumpManager.enactBolus(doseId: UUID(), units: 2, activationType: .manualNoRecommendation) { outcome in
             error.value = outcome
             sent.fulfill()
         }

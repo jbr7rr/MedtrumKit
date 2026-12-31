@@ -198,9 +198,7 @@ extension MedtrumPumpManager {
 
     private func retractBolusStallAlert() {
         pumpDelegate.notify { delegate in
-            Task {
-                await delegate?.retractAlert(identifier: MedtrumAlert.bolusStalledIdentifier)
-            }
+            await delegate?.retractAlert(identifier: MedtrumAlert.bolusStalledIdentifier)
         }
     }
 

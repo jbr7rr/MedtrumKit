@@ -13,7 +13,9 @@ public extension MedtrumPumpManager {
               isRunningBolusOverdue
         else {
             log.info("Skipping status update -> data is fresh or not active: \(Int(age)) sec")
-            completion?(nil)
+            // Nil tells the host there was no contact: with a patch running, fresh data has the date of its last sync
+            let isRunning = state.patchActivatedAt != nil && !state.pumpState.isSetup && !state.stoppedWithNoSession
+            completion?(isRunning ? state.lastSync : nil)
             return
         }
 
@@ -47,7 +49,7 @@ public extension MedtrumPumpManager {
                     self.state.initialReservoir = self.state.reservoir
                 }
 
-                delegate?.pumpManager(self, didReadReservoirValue: self.state.reservoir, at: Date.now) { _ in }
+                _ = try? await delegate?.pumpManager(self, didReadReservoirValue: self.state.reservoir, at: Date.now)
 
                 self.state.lastSync = Date.now
                 self.notifyStateDidChange()

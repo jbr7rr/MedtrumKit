@@ -196,7 +196,7 @@ extension ManagerTempBasalScenarioTests {
 
         let sentAt = Date.now
         let outcome: PumpManagerError?? = completion(of: "enactTempBasal") { done in
-            self.pumpManager.enactTempBasal(unitsPerHour: 0, duration: duration, automatic: automatic, completion: done)
+            self.pumpManager.enactTempBasal(doseId: UUID(), unitsPerHour: 0, duration: duration, automatic: automatic, completion: done)
         }
         XCTAssertTrue(isUncertainDelivery(outcome ?? nil))
         settle()
@@ -304,7 +304,7 @@ extension ManagerTempBasalScenarioTests {
 
         link.script(CommandType.SET_TEMP_BASAL, .timeout)
         let outcome: PumpManagerError?? = completion(of: "enactTempBasal") { done in
-            self.pumpManager.enactTempBasal(unitsPerHour: 0, duration: Self.hour, automatic: true, completion: done)
+            self.pumpManager.enactTempBasal(doseId: UUID(), unitsPerHour: 0, duration: Self.hour, automatic: true, completion: done)
         }
         XCTAssertTrue(isUncertainDelivery(outcome ?? nil))
         settle()

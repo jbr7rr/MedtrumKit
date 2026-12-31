@@ -200,7 +200,7 @@ extension ManagerTempBasalScenarioTests {
         link.script(CommandType.GET_RECORD, .fragments(recordOfOurTempBasal(delivered: 0.35))) { [unowned self] in
             pumpManager.state.lastSync = .distantPast
             link.deliverFullStatus(notification: scheduledBasalRunning(), duringReconnect: false)
-            delegate.queue.sync {}
+            waitForHost()
             batchesDuringRead.value = delegate.batches.count
             syncedByStatus.value = pumpManager.state.lastSync
         }
@@ -229,7 +229,7 @@ extension ManagerTempBasalScenarioTests {
         let batchesDuringRead = Locked<Int?>(nil)
         link.script(CommandType.GET_RECORD, .timeout) { [unowned self] in
             link.deliverFullStatus(notification: scheduledBasalRunning(), duringReconnect: false)
-            delegate.queue.sync {}
+            waitForHost()
             batchesDuringRead.value = delegate.batches.count
         }
         XCTAssertNil(commandTempBasal(0, duration: 0))
@@ -253,7 +253,7 @@ extension ManagerTempBasalScenarioTests {
         let batchesDuringRead = Locked<Int?>(nil)
         link.script(CommandType.GET_RECORD, .fragments(recordOfOurTempBasal(delivered: 0.35))) { [unowned self] in
             pumpManager.emitPumpEvents([own], unlessTempBasalEndPending: true)
-            delegate.queue.sync {}
+            waitForHost()
             batchesDuringRead.value = delegate.batches.count
         }
         XCTAssertNil(commandTempBasal(0, duration: 0))
@@ -284,7 +284,7 @@ extension ManagerTempBasalScenarioTests {
         let batchesDuringRead = Locked<Int?>(nil)
         link.script(CommandType.GET_RECORD, .fragments(recordOfOurTempBasal(delivered: 0.35))) { [unowned self] in
             pumpManager.resendUnacknowledgedFinalsIfDue()
-            delegate.queue.sync {}
+            waitForHost()
             batchesDuringRead.value = delegate.batches.count
         }
         XCTAssertNil(commandTempBasal(0, duration: 0))
@@ -316,7 +316,7 @@ extension ManagerTempBasalScenarioTests {
         let batchesDuringRead = Locked<Int?>(nil)
         link.script(CommandType.GET_RECORD, .fragments(recordOfOurTempBasal(delivered: 0.35))) { [unowned self] in
             pumpManager.raiseCancelledBolus(delivered: 0.3)
-            delegate.queue.sync {}
+            waitForHost()
             batchesDuringRead.value = delegate.batches.count
         }
         XCTAssertNil(commandTempBasal(0, duration: 0))
@@ -434,7 +434,7 @@ extension ManagerTempBasalScenarioTests {
         ))) { [unowned self] in
             pumpManager.state.lastSync = .distantPast
             link.deliverFullStatus(notification: scheduledRunning, duringReconnect: false)
-            delegate.queue.sync {}
+            waitForHost()
             batchesDuringRead.value = delegate.batches.count
             syncedByStatus.value = pumpManager.state.lastSync
         }

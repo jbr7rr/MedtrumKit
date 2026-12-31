@@ -99,7 +99,6 @@ class MedtrumManagerTestCase: XCTestCase {
         pumpManager.now = { (frozenAt ?? Date.now).addingTimeInterval(clockOffset.value) }
         let uptimeOffset = uptimeOffset
         pumpManager.uptime = { TimeInterval.continuousUptime + uptimeOffset.value }
-        pumpManager.delegateQueue = delegate.queue
         pumpManager.pumpManagerDelegate = delegate
         self.pumpManager = pumpManager
         return pumpManager
@@ -224,7 +223,7 @@ class MedtrumManagerTestCase: XCTestCase {
         timeout: TimeInterval = 5
     ) -> PumpManagerError? {
         let outcome: PumpManagerError?? = completion(of: "enactBolus", timeout: timeout) { done in
-            self.pumpManager.enactBolus(units: units, activationType: activationType, completion: done)
+            self.pumpManager.enactBolus(doseId: UUID(), units: units, activationType: activationType, completion: done)
         }
         return outcome ?? nil
     }
@@ -237,7 +236,7 @@ class MedtrumManagerTestCase: XCTestCase {
 
     func commandTempBasal(_ unitsPerHour: Double, duration: TimeInterval, timeout: TimeInterval = 5) -> PumpManagerError? {
         let outcome: PumpManagerError?? = completion(of: "enactTempBasal", timeout: timeout) { done in
-            self.pumpManager.enactTempBasal(unitsPerHour: unitsPerHour, for: duration, completion: done)
+            self.pumpManager.enactTempBasal(doseId: UUID(), unitsPerHour: unitsPerHour, for: duration, completion: done)
         }
         return outcome ?? nil
     }
@@ -258,8 +257,31 @@ class MedtrumManagerTestCase: XCTestCase {
 
     func stallHost() -> () -> Void {
         let free = DispatchSemaphore(value: 0)
-        delegate.queue.async { _ = free.wait(timeout: .now() + 60) }
+        let waitUntilFree = { _ = free.wait(timeout: .now() + 60) }
+        pumpManager.pumpDelegate.notify { _ in waitUntilFree() }
         return { free.signal() }
+    }
+
+    func stallHost(for seconds: TimeInterval) {
+        pumpManager.pumpDelegate.notify { _ in try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+    }
+
+    /// Returns once the host took every call made so far, or holds a batch: nothing after that batch reaches it
+    func waitForHost(of manager: MedtrumPumpManager? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        let taken = Locked(false)
+        (manager ?? pumpManager)?.pumpDelegate.notify { _ in taken.value = true }
+        let until = Date.now.addingTimeInterval(60)
+        while !taken.value, delegate.heldBatchCount == 0 {
+            guard Date.now < until else {
+                return XCTFail("The host did not take the calls made to it", file: file, line: line)
+            }
+            // Alerts are issued on the main actor: the main thread has to run while it waits
+            if Thread.isMainThread {
+                RunLoop.main.run(until: Date.now.addingTimeInterval(0.002))
+            } else {
+                Thread.sleep(forTimeInterval: 0.002)
+            }
+        }
     }
 
     func stallHostAfterSaving(_ key: String) -> () -> Void {
@@ -352,7 +374,7 @@ class MedtrumManagerTestCase: XCTestCase {
             }
             wait(for: [drained], timeout: 5)
 
-            delegate.queue.sync {}
+            waitForHost()
         }
     }
 }
