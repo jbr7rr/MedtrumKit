@@ -98,4 +98,17 @@ final class ManagerStatusSyncScenarioTests: MedtrumManagerTestCase {
         XCTAssertEqual(delegate.alerts.first?.identifier.alertIdentifier.hasPrefix("com.nightscout.medtrumkit.bolus-not-counted"), true)
         XCTAssertEqual(delegate.alerts.first?.foregroundContent?.body.contains("a bolus of \(0.2.formatted()) U delivered at"), true)
     }
+
+    /// The host asks for the date of the last sync: fresh data is not the same as no contact, which is what nil says
+    func testFreshDataReportsTheLastSyncNotNil() {
+        let state = activePatchState(patchId: 237, scheduledRate: 0.6, sequence: 2, reservoir: 184.65)
+        makeManager(state)
+
+        let reported: Date?? = completion(of: "ensureCurrentPumpData") { done in
+            self.pumpManager.ensureCurrentPumpData(completion: done)
+        }
+
+        XCTAssertEqual(reported ?? nil, state.lastSync)
+        XCTAssertEqual(link.writtenCommands, [], "nothing asked of the patch")
+    }
 }
