@@ -129,8 +129,10 @@ public extension MedtrumPumpManager {
     }
 
     internal var reportedBasalDoses: [UnfinalizedDose] {
-        (state.basalDoseIsPlaceholder ? [] : [state.basalDose]) + state.awaitingRecord.filter { $0.type != .bolus } +
-            state.heldBasalDoses.map(\.dose).filter { $0.type == .suspend || $0.type == .resume }
+        var doses: [UnfinalizedDose] = state.basalDoseIsPlaceholder ? [] : [state.basalDose]
+        doses += state.awaitingRecord.filter { $0.type != .bolus }
+        doses += state.heldBasalDoses.map(\.dose).filter { $0.type == .suspend || $0.type == .resume }
+        return doses
     }
 
     internal var reportedBasalPatchStart: Date? {
